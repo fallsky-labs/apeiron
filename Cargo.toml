@@ -2,7 +2,9 @@
 name = "phialba"
 version = "0.1.0"
 edition = "2021"
-description = "Phialba — Zero-dependency homeostatically regulated closed-loop skill acquisition research suite (2D/3D physics, Wall #2 discovery, real Python synthesis)"
+license = "MIT"
+repository = "https://github.com/fallsky-labs/apeiron"
+description = "Apeiron (Phialba engine) — Zero-dependency closed-loop recursive self-improvement, Contrast Governor, Fractal LSM Compactor, and Masonry-LM research suite"
 
 [profile.release]
 opt-level = 3
