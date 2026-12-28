@@ -61,34 +61,56 @@ Full tables, ablations, pre-hardening progression, and honest limitations are in
 ## Usage
 
 ```bash
-# Run all 104+ unit tests (2D/3D FD checks, CLS hardening, Wall #2 margins, raw pixels, synth/DreamCoder, real Python/AZR, ReiShI ratchet)
+# Run all 166 unit tests (2D/3D FD checks, CLS hardening, Wall #2, raw pixels, synth/DreamCoder, Python/AZR, Blood, ContrastGovernor, Fractal LSM Compactor, Masonry-LM, two-binary kernel_verifier)
 cargo test --release
 
 # Core ablations + SVG exports
-cargo run --release -- --arm --hand --svg
-cargo run --release -- --blackbox --svg
+cargo run --release --bin phialba -- --arm --hand --svg
+cargo run --release --bin phialba -- --blackbox --svg
 
 # Dory 2.0 elastic budget scaling + self-speculative verification
-cargo run --release -- --elastic
+cargo run --release --bin phialba -- --elastic
 
 # Continual learning & open-ended autonomy suites
-cargo run --release -- --curriculum --mutator --wakesleep --autonomy
+cargo run --release --bin phialba -- --curriculum --mutator --wakesleep --autonomy
 
 # Wall #2 unsupervised discovery (2D coords, raw noisy pixels, R^64 latents) & noisy black-box
-cargo run --release -- --wall2 --raw-wall2
-cargo run --release -- --noisy-bb
+cargo run --release --bin phialba -- --wall2 --raw-wall2
+cargo run --release --bin phialba -- --noisy-bb
 
-# Cross-domain non-physics proofs: Compositional DSL + Real Python 3.14 Interpreter Synthesis (+ Level-1 RSI flags)
-cargo run --release -- --synth --real-code
-cargo run --release -- --synth-rsi --azr
+# Cross-domain non-physics proofs: Compositional DSL, Python 3.14, Blood, & Masonry-LM
+cargo run --release --bin phialba -- --synth --real-code --synth-rsi --azr
+cargo run --release --bin phialba -- --blood --masonry
+
+# Level-4 DGM Evolution, Contrast Governor, Fractal LSM Compactor, & Sandboxed Self-Mod
+cargo run --release --bin phialba -- --evo --compactor --dgm-patch
 
 # Full 3D 6-DOF articulated hand physics + 3D Wall #2 + isometric 3D SVG
-cargo run --release -- --sim3d
+cargo run --release --bin phialba -- --sim3d
 
 # ReiShI-style sealed evaluation (private seeds + Archive-as-Baseline ratchet + JSONL/CSV telemetry)
-cargo run --release -- --sealed-eval
-cargo run --release -- --arm --hand --blackbox --telemetry
+cargo run --release --bin phialba -- --sealed-eval
+cargo run --release --bin phialba -- --arm --hand --blackbox --telemetry
 
 # Run everything
-cargo run --release -- --all --svg
+cargo run --release --bin phialba -- --all --svg
 ```
+
+## Credits & Inspirations
+
+Apeiron builds directly on and adapts ideas from the following research papers, open-source projects, and languages:
+
+- **ReiShI** ([`fallsky-labs/ReiShI`](https://github.com/fallsky-labs/ReiShI)) — Sealed held-out anti-gaming evaluation, Archive-as-Baseline monotonic promotion ratchet, and structured NDJSON/CSV telemetry (`src/telemetry.rs`).
+- **DreamCoder** (Ellis et al., *arXiv:2006.08381*) — Wake-Sleep MDL library learning, recursive macro abstraction, and fantasy dreaming (`src/synth.rs`, `src/compactor.rs`, `run_kres_rsi.py`).
+- **Absolute Zero Reasoner (AZR)** (Zhao et al., *arXiv:2505.03335*) — Verifier-grounded 3-mode self-play (`Deduction`, `Abduction`, `Induction`), learnability reward, and `j = 2` determinism checks (`src/real_code.rs`, `src/blood_code.rs`, `run_kres_rsi.py`).
+- **Darwin Gödel Machine (DGM)** (Zhang et al., *arXiv:2505.22954*) — Open-ended branching stepping-stone archive, offspring-decay parent selection, and sandboxed self-modification (`src/telemetry.rs`, `src/evo.rs`, `src/dgm_patch.rs`).
+- **SEAL** (Zweiger et al., *arXiv:2506.10943*) — Self-adapting LLMs via self-edits and ReSTEM candidate selection (`src/telemetry.rs`, `notebooks/02–04`, `run_kres_rsi.py`).
+- **SICA** (Robeyns et al., *arXiv:2504.15228*) — Self-improving coding agent loop structure and verifier-gated patch evaluation (`src/dgm_patch.rs`).
+- **OMNI / OMNI-EPIC** (Zhang et al. / Faldor et al.) — Open-ended task interestingness and non-triviality filtering in self-play proposers (`src/real_code.rs`, `src/mutator.rs`).
+- **Proxi-Adelic / Ultrametric Geometry** (Guigon et al., *arXiv:2611.35077*) — Discrete ultrametric tree metrics gating continuous spaces, inspiring our Adelic LCA lineage crowding and opcode-ball indexing (`src/telemetry.rs`, `src/synth.rs`).
+- **S-BIC (Spherical Byte Induction Cache)** — Strictly causal 7-byte bitwise-XOR algorithmic prefix cache (`P_cache`) adapted for our post-hoc `FrozenMasonry + PostHocCache` BPB ablation (`scripts/masonry_bpb_bakeoff.py`).
+- **Dory 2.0 & NeDO-DAT** — Loop-conditioned elastic budget scaling (`(tau, kappa)`) and Divide-and-Truncate step bisection (`src/idm.rs`, `src/solver.rs`).
+- **EWC / Complementary Learning Systems (CLS)** (Kirkpatrick et al. / Kumaran et al.) — Diagonal Fisher consolidation, surprise-stratified replay, and trust-region Sleep updates (`src/policy.rs`).
+- **VICReg & JEPA** (Bardes et al. / LeCun) — Stop-gradient overlap seam consistency (`L_seam`) and anti-collapse variance/covariance floors (`L_anti-collapse`) in Masonry-LM (`scripts/masonry_bpb_bakeoff.py`).
+- **Zero-Prior Compiler Verifiers & Base Models** — [**Kres**](https://github.com/fallsky-labs/kres) (bare-metal bounded systems language with 1.2 ms native compilation & `--manifest` ring proofs), **Blood** (`v0.0.22`), **Python 3.14**, **Qwen2.5-Coder-3B-Instruct** / **Qwen3.5-4B** (Alibaba Qwen), and **LFM3-1.7B** (Liquid AI).
+- **Geometry & Numerics** — Christer Ericson's *Real-Time Collision Detection* (exact segment distance in `src/math.rs`), Bishop parallel-transport frames (`src/sim3d.rs`), and Popoviciu's variance bound (`src/telemetry.rs`).
