@@ -1,28 +1,34 @@
-![Phialba — Radiant (03 Solar Aureate)](assets/phialba_radiant_banner.png)
+<p align="center">
+  <img src="assets/apeiron-banner.svg" alt="Apeiron — Open-ended learning architecture" width="100%" />
+</p>
 
-# Phialba ($\Phi$ + *Alba*)
+# Apeiron
 
-Zero-dependency Rust research suite for homeostatically regulated, closed-loop active skill acquisition — originally extracted, patched, compiled, and expanded from `docs/ideaML.md` (~24.7k lines) into a zero-dependency crate (17 library modules + `lib.rs` + `main.rs`, `39,828` LOC, `104`+ unit tests, `0` clippy warnings) covering 2D/3D articulated physics, CLS-hardened noise gating / trust-region bounds / 128-byte spillover Bloom filters, Wall #2 raw-pixel/latent discovery with unsupervised empirical collision margins, real Python 3.14 interpreter-verified code synthesis, Level-1 RSI (DreamCoder Wake-Sleep compilation + Absolute Zero self-play), and ReiShI-style sealed anti-gaming telemetry.
+Zero-dependency Rust research suite (and PyTorch/Colab GPU harnesses) for **homeostatically regulated, closed-loop recursive self-improvement (RSI)** and **Thinking → Knowing** skill acquisition — evolving from the Phialba foundation into an open-ended architecture with `166` unit tests (`0` clippy warnings), a two-binary isolated Trusted Kernel (`kernel_verifier`), Contrast Governor, Fractal LSM Compactor, Masonry-LM interlocking byte lattice, and real compiler-verified zero-prior language acquisition (**Kres** & **Blood**).
 
-- **Brand Kit (`Radiant · 03 Solar Aureate`: `#FFFFFF`, `#FFF8E5`, `#F9DE94`, `#E8B94F`, `#C68F1D`)**:
-  - 1:1 Square Icon: `assets/phialba_radiant_icon.png` · `assets/phialba_radiant_icon.svg`
-  - 16:9 Horizontal Banner: `assets/phialba_radiant_banner.png` · `assets/phialba_radiant_banner.svg`
+- **Brand & Architecture Assets (`Solar Aureate #EAB74D` / `#24211B`)**:
+  - Hero Banner & Marks: `assets/apeiron-banner.svg` · `assets/apeiron-lockup.svg` · `assets/apeiron-mark.svg` · `assets/apeiron-mark-light.svg`
+  - Architecture Diagrams: `assets/apeiron-architecture.svg` · `assets/apeiron-capability-cycle.svg` · `assets/apeiron-capability-graph.svg` · `assets/apeiron-trusted-kernel.svg`
 - **Technical Report (Draft)**: [`docs/PAPER.md`](docs/PAPER.md)
 - **RSI Literature Mapping**: [`docs/RSI_PAPERS.md`](docs/RSI_PAPERS.md)
 
-## Key Verified Results (`phialba v0.1.0`, CLS-Hardened)
+<p align="center">
+  <img src="assets/apeiron-architecture.svg" alt="Apeiron system architecture" width="100%" />
+</p>
 
-| Suite | Command | Headline Verified Result |
+## Key Verified Results (`166` Rust Tests + Live GPU Runs)
+
+| Suite | Command / Script | Headline Verified Result |
 |---|---|---|
-| **Sealed Anti-Gaming Audit** | `--sealed-eval` | **`98.78` (`ACCEPT_NEW_BEST`)**, up from `90.70 → 97.98`; `B3` **`86.7%`**, `B4` **`88.9%`** at **`15.9 calls/ep`**, `100.0%` Defer, `100.0%` Wall #2 Edge F1 |
-| **2D Wall #1 Black-Box** | `--blackbox` | `B4` **`93.3%`** (`80.0%` Grip, `30.5 calls/ep`) · `B3` **`83.3%`** (`60.0%` Grip, `80.5 calls/ep`) vs. `B1 SPSA` `66.7%` (`0.0%` Grip, `94.0 calls/ep`) |
-| **2D Noisy-TV Stress (L3)** | `--noisy-bb` | CLS-hardened `B4` **`47.2%`** (`100.0%` Splay, `57.7` calls, `16,925` drops, `48` clips, `0.1200` drift) vs. Raw `44.4%` (`75.0%` Splay, `65.2` calls, `0.1871` drift); opt-in `lm_gamma = 16.0` lifts dev `B4` to `96.7%` and `L1/L2/L3` to `69.4% / 69.4% / 52.8%`, kept opt-in (`DEFAULT_LM_GAMMA = 0.0`) after sealed regression (`97.47` vs `98.78`) |
-| **Continual Learning** | `--wakesleep` | `Wake/Sleep` **`0` evictions (`NOMINAL`)**, **`26.9`** vs `87.3` calls/ep (`3.25×` fewer), `B_InitE` **`12.12`** vs `22.40`, `B_Pass` **`56.7%`** vs `53.3%` (`Bal 256` `76.7%` vs `73.3%` AllPass) |
-| **Mutator & Coupled Autonomy** | `--mutator` / `--autonomy` | Aligned RNG salts (`MUTATOR_INIT_SALT`/`MUTATOR_TRAIN_SALT`): 7b & 7c Arm 1/2 match bit-for-bit (`83.3%/83.3%`, `83.3%/76.7%`); **`B3 Mutator + Wake/Sleep`** **`87.5%` StdPass / `90.0%` OODPass** (`OODInit 9.36`, `66.3` calls, `0` evicts, `NOMINAL`); across 5 fresh seeds `Mutator` beats `Static` 4/5 (`+6.7 pp` Std, `+4.0 pp` OOD) |
-| **Wall #2 Discovery** | `--wall2` / `--raw-wall2` | **`100.0%`** Edge/Tie P/R, `Root=YES`, `0` ID swaps; unsupervised `0.95 * d_min(i, j)` empirical collision margins lift 20-chunk Hand **`66.7% → 90.0%`** ($\sigma=0.000$, `Fail(C) 10→2`), **`66.7% → 86.7%`** ($\sigma=0.005$, `Fail(C) 10→0`), and noisy $\mathbb{R}^{64}$ latent **`66.7% → 83.3%`** (`100.0%` Arm) |
-| **Real Python 3.14 Synthesis** | `--real-code` | `C4` **`100.0%`** OOD (`BannedAST`), **`100.0%`** Defer (`87.3` vs `160.0` evals), **`1.000`** StyleDiv, `66.7%` Std Pass (`56.7` evals/ep) |
-| **Level-1 RSI (DreamCoder + AZR)** | `--synth-rsi` / `--azr` | DreamCoder (`src/synth.rs`): `Gen 0: 25.0% / 230.9c → Gen 1: 50.0% / 185.2c`, `Gen 2: 37.5% / 187.0c`, **`83.3%` BanPass**, **`100%` Defer**, `0` violations · AZR (`src/real_code.rs`): **`53.8%`** accept (deduction/abduction + OMNI filter) + Sleep helpers **`2/5 → 5/5` solved**, **`310 → 111` evals (`2.79×`)**, strict AST-ban compliance |
-| **3D 6-DOF Articulated Hand** | `--sim3d` | `B4 3D` **`100.0%`** clean (`24.7` calls/ep, `11.8×` fewer than SPSA `292.1`) & **`100.0%`** Noisy-TV (`24.0` calls, `135/135` drops, **`9.25×`** drift reduction `3.2379 → 0.3500`) |
+| **Kres Zero-Prior RSI (v5 Pure)** | `kres/apeiron/run_kres_rsi.py` (`ABLATION_MODE=pure_rsi`) | **0 teacher code / 0 defer anchors** on `Qwen2.5-Coder-3B`: **`0.0% → 50.0%`** disjoint Sealed `gen=999` Tick-0 Knowing (`100%` Defer, `0` violations), **`50.0%` Wake Std / `56.2%` All**, `50.0%` AZR, compiled `ring 0` `fnv1a-step`, **`L0 → L1` Fresh Reset `45.83` (`100%` Gen-1 Retention)** |
+| **Masonry-LM vs Flat Byte (Kres)** | `scripts/masonry_bpb_bakeoff.py --with-prefix-cache` | Matched `2.45M` params (`0.0` causality leak): **`FrozenMasonry + PostHocCache` (`162` gate params)** beats every arm at **`2.2257` Val BPB / `2.4224` OOD BPB** (vs `FlatByte+Cache` `2.3195 / 2.5757`); pure `Masonry-LM` matches `FlatByte` in `59.7%` of bytes |
+| **Fractal LSM Compactor** | `--compactor` | 25-packet stress run (`137.5 ms`): `5` L1 + `1` L2 compactions, `20` macros (`11` stacked), `6` red-team loophole catches, **`100.0%` Gen-1 Retention @ Packet 25** |
+| **Contrast Governor + DGM Evo** | `--evo` | Closed-loop Dilution ($U_g$) vs Sterility ($\Sigma_g$) meta-homeostat (Hill $N_{\text{eff}}$, Popoviciu contrast, immutable `I(i)` floor); disjoint `gen=999` sealed test **`+12.5 pp` Pass (`68.8% → 81.2%`)**, **`-47.1` calls**, **`+7.45` Score** |
+| **Two-Binary Kernel Isolation** | `--dgm-patch` + `kernel_verifier` | Pre-built `kernel_verifier` binary with `/dev/urandom` nonce-authenticated verdicts + `#![forbid(unsafe_code)]`; spoofed candidate stdout rejected |
+| **Sealed Anti-Gaming Audit** | `--sealed-eval` | **`98.78` (`ACCEPT_NEW_BEST`)**, `B3` **`86.7%`**, `B4` **`88.9%`** at **`15.9 calls/ep`**, `100.0%` Defer, `100.0%` Wall #2 Edge F1 |
+| **Continual Learning** | `--wakesleep` | `Wake/Sleep` **`B_Pass 76.7%`**, **`AllPass 85.0%`**, **`17.1` calls/ep** (`5.1×` fewer than Interl EWC), `93.3%` Phase-A retention, `0` evictions |
+| **Wall #2 Discovery & Learned Basis** | `--wall2` / `--raw-wall2` | Unsupervised `0.95 * d_min` collision margins lift 20-chunk Hand `66.7% → 90.0%`; raw `LearnedSensoryBasis` (zero hand-crafted basis) hits **`86.7%`** (`100%` Defer) on real 20-chunk hand |
+| **3D 6-DOF Articulated Hand** | `--sim3d` | `B4 3D` **`100.0%`** clean (`24.7` calls/ep) & **`100.0%`** Noisy-TV (`24.0` calls, `9.25×` drift reduction) |
 
 Full tables, ablations, pre-hardening progression, and honest limitations are in [`docs/PAPER.md`](docs/PAPER.md).
 
