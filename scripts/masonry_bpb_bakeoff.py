@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import copy
 import json
 import math
 import os
@@ -44,6 +45,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 try:
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
@@ -1459,10 +1461,143 @@ if HAS_TORCH:
             return x
 
 
+    class AlgorithmicPrefixCache(nn.Module):
+        """
+        Strictly causal 7-byte packed suffix-match prefix cache (inspired by S-BIC).
+
+        For each position i predicting x_{i+1}:
+          - Packs trailing 7 bytes [x_{i-6}, ..., x_i] (zero-padded for i < 6) into int64.
+          - Computes exact XOR suffix match matrix over strictly historical keys j < i
+            (so successor byte x_{j+1} satisfies j + 1 <= i: ZERO future leak!).
+          - Activates only when trailing matching byte depth >= 2.
+          - Learns confidence gate w = sigmoid(W_gate([h_i, norm_depth_i])) * has_match_i
+            (dim + 2 params; 162 params at dim=160) with cache dropout during training.
+        """
+
+        def __init__(
+            self,
+            dim: int,
+            scale: float = 1.5,
+            laplace_eps: float = 1e-4,
+            cache_dropout: float = 0.25,
+            min_match_depth: int = 2,
+        ):
+            super().__init__()
+            self.scale = float(scale)
+            self.laplace_eps = float(laplace_eps)
+            self.cache_dropout = float(cache_dropout)
+            self.min_match_depth = int(min_match_depth)
+            self.gate = nn.Linear(dim + 1, 1, bias=True)
+            nn.init.normal_(self.gate.weight, mean=0.0, std=0.02)
+            nn.init.zeros_(self.gate.bias)
+
+        @staticmethod
+        def pack_7byte_keys(x: torch.Tensor) -> torch.Tensor:
+            """Pack trailing 7 bytes [x_{i-6}, ..., x_i] into a 56-bit int64 key per position."""
+            B, T = x.shape
+            x64 = x.to(torch.int64)
+            keys = x64.clone()
+            for shift_bytes in range(1, 7):
+                if shift_bytes < T:
+                    padded = F.pad(x64[:, :-shift_bytes], (shift_bytes, 0), value=0)
+                    keys = keys | (padded << (8 * shift_bytes))
+            return keys
+
+        def compute_cache_stats(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            """
+            Compute strictly causal prefix cache distribution and match metadata in float32.
+
+            Returns:
+              p_cache   : [B, T, 256] normalized Laplace-smoothed probability distribution
+              has_match : [B, T, 1]   1.0 if max causal depth >= min_match_depth else 0.0
+              norm_depth: [B, T, 1]   max causal depth / 7.0
+            """
+            B, T = x.shape
+            device = x.device
+            with torch.amp.autocast(device_type=device.type, enabled=False):
+                keys = self.pack_7byte_keys(x)  # [B, T] int64
+                # xor_mat[b, i, j] compares query key i with historical key j
+                xor_mat = keys.unsqueeze(2) ^ keys.unsqueeze(1)  # [B, T, T] int64
+
+                idx = torch.arange(T, device=device)
+                i_grid = idx.unsqueeze(1)  # [T, 1]
+                j_grid = idx.unsqueeze(0)  # [1, T]
+                # Strict causality: j < i guarantees successor byte j + 1 <= i
+                causal_mask = (j_grid < i_grid).unsqueeze(0)  # [1, T, T]
+
+                # Count consecutive matching trailing bytes from LSB (most recent byte) upward.
+                # Require j >= k and i >= k so zero-padding never produces spurious matches on 0x00.
+                depth = torch.zeros((B, T, T), dtype=torch.int64, device=device)
+                cont = causal_mask.expand(B, T, T)
+                for k in range(7):
+                    byte_eq = ((xor_mat >> (8 * k)) & 0xFF) == 0
+                    in_bounds = ((j_grid >= k) & (i_grid >= k)).unsqueeze(0)
+                    cont = cont & byte_eq & in_bounds
+                    depth = depth + cont.to(torch.int64)
+
+                max_depth = depth.max(dim=-1, keepdim=True).values.float()  # [B, T, 1]
+                has_match = (max_depth >= float(self.min_match_depth)).float()
+                norm_depth = max_depth / 7.0
+
+                depth_f = depth.float()
+                valid_match = depth >= self.min_match_depth
+                # Compute exp only on active match positions (safe in float32 for depth <= 7)
+                safe_depth = torch.where(valid_match, depth_f, torch.zeros_like(depth_f))
+                score = torch.where(
+                    valid_match,
+                    torch.exp(self.scale * safe_depth),
+                    torch.zeros_like(depth_f),
+                )
+
+                # Successor byte x_{j+1} for every j < i (last column dummy 0 is always masked out).
+                # Use deterministic bmm against one-hot targets instead of CUDA atomic scatter_add_
+                # so causality checks are bit-for-bit exact (max_abs_diff == 0.0).
+                succ = torch.cat([x[:, 1:], torch.zeros((B, 1), dtype=x.dtype, device=device)], dim=1)
+                succ_onehot = F.one_hot(succ.to(torch.int64), num_classes=256).float()
+                counts = torch.bmm(score, succ_onehot)
+
+                eps = self.laplace_eps
+                p_cache = (counts + eps) / (counts.sum(dim=-1, keepdim=True) + 256.0 * eps)
+                return p_cache, has_match, norm_depth
+
+        def forward(
+            self,
+            h: torch.Tensor,
+            x: torch.Tensor,
+            logits_model: torch.Tensor,
+            return_diagnostics: bool = False,
+        ):
+            device = x.device
+            with torch.amp.autocast(device_type=device.type, enabled=False):
+                p_cache, has_match, norm_depth = self.compute_cache_stats(x)
+                gate_in = torch.cat([h.float(), norm_depth], dim=-1)
+                w = torch.sigmoid(self.gate(gate_in)) * has_match  # [B, T, 1]
+                if self.training and self.cache_dropout > 0.0:
+                    keep = (torch.rand_like(w) >= self.cache_dropout).float()
+                    w = w * keep
+                p_model = F.softmax(logits_model.float(), dim=-1)
+                p_hybrid = (1.0 - w) * p_model + w * p_cache
+                log_probs = torch.log(p_hybrid.clamp_min(1e-7))
+            if return_diagnostics:
+                return log_probs, w, has_match, norm_depth
+            return log_probs
+
+
     class FlatByteTransformer(nn.Module):
         """Control model: standard causal byte-level Transformer."""
 
-        def __init__(self, dim: int, n_layers: int, n_heads: int, ffn_dim: int, max_seq_len: int = 512, dropout: float = 0.0):
+        def __init__(
+            self,
+            dim: int,
+            n_layers: int,
+            n_heads: int,
+            ffn_dim: int,
+            max_seq_len: int = 512,
+            dropout: float = 0.0,
+            use_prefix_cache: bool = False,
+            cache_dropout: float = 0.25,
+            cache_scale: float = 1.5,
+        ):
             super().__init__()
             self.max_seq_len = max_seq_len
             self.byte_emb = nn.Embedding(256, dim)
@@ -1475,6 +1610,11 @@ if HAS_TORCH:
             # Weight tie embedding & head (standard best practice)
             self.lm_head.weight = self.byte_emb.weight
             self.apply(self._init_weights)
+            self.prefix_cache: Optional[AlgorithmicPrefixCache] = (
+                AlgorithmicPrefixCache(dim, scale=cache_scale, cache_dropout=cache_dropout)
+                if use_prefix_cache
+                else None
+            )
 
         def _init_weights(self, m: nn.Module) -> None:
             if isinstance(m, (nn.Linear, nn.Embedding)):
@@ -1486,7 +1626,11 @@ if HAS_TORCH:
             h = self.byte_emb(x) + self.pos_emb(pos)
             for blk in self.blocks:
                 h = blk(h)
-            return self.lm_head(self.norm_f(h))
+            h_norm = self.norm_f(h)
+            logits = self.lm_head(h_norm)
+            if self.prefix_cache is not None:
+                return self.prefix_cache(h_norm, x, logits)
+            return logits
 
 
     # -------------------------------------------------------------------------
@@ -1891,6 +2035,9 @@ if HAS_TORCH:
             max_seq_len: int = 512,
             n_ticks: int = 2,
             dropout: float = 0.0,
+            use_prefix_cache: bool = False,
+            cache_dropout: float = 0.25,
+            cache_scale: float = 1.5,
         ):
             super().__init__()
             self.dim = dim
@@ -1934,6 +2081,11 @@ if HAS_TORCH:
                 nn.Linear(dim, dim),
             )
             self.apply(self._init_weights)
+            self.prefix_cache: Optional[AlgorithmicPrefixCache] = (
+                AlgorithmicPrefixCache(dim, scale=cache_scale, cache_dropout=cache_dropout)
+                if use_prefix_cache
+                else None
+            )
 
         def _init_weights(self, m: nn.Module) -> None:
             if isinstance(m, (nn.Linear, nn.Embedding)):
@@ -2001,7 +2153,11 @@ if HAS_TORCH:
 
             for blk in self.dec_blocks:
                 h = blk(h)
-            return self.lm_head(self.norm_f(h))
+            h_norm = self.norm_f(h)
+            logits = self.lm_head(h_norm)
+            if self.prefix_cache is not None:
+                return self.prefix_cache(h_norm, x, logits)
+            return logits
 
         def compute_coupled_loss(
             self,
@@ -2029,8 +2185,13 @@ if HAS_TORCH:
             h_dec = h + torch.tanh(self.fuse_gate).to(h.dtype) * self.fuse_proj(torch.cat([p_vis, b_vis, g_vis], dim=-1))
             for blk in self.dec_blocks:
                 h_dec = blk(h_dec)
-            logits = self.lm_head(self.norm_f(h_dec))
-            l_byte = F.cross_entropy(logits.reshape(-1, 256), y.reshape(-1))
+            h_norm = self.norm_f(h_dec)
+            logits = self.lm_head(h_norm)
+            if self.prefix_cache is not None:
+                log_probs = self.prefix_cache(h_norm, x, logits)
+                l_byte = F.nll_loss(log_probs.reshape(-1, 256), y.reshape(-1))
+            else:
+                l_byte = F.cross_entropy(logits.reshape(-1, 256), y.reshape(-1))
 
             # 2. Bidirectional forward for L_seam + VICReg + stop-grad targets for L_bridge
             # Detach byte stem slightly? No, let auxiliary losses shape the shared Masonry blocks
@@ -2117,18 +2278,26 @@ if HAS_TORCH:
     # Preset Builders with Strict Parameter Matching (<= 5% relative diff)
     # -------------------------------------------------------------------------
 
-    def build_matched_models(preset: str, seq_len: int, device: torch.device) -> Tuple[FlatByteTransformer, MasonryLM, Dict[str, object]]:
+    def build_matched_models(
+        preset: str,
+        seq_len: int,
+        device: torch.device,
+        use_prefix_cache: bool = False,
+        cache_dropout: float = 0.25,
+        cache_scale: float = 1.5,
+    ) -> Tuple[FlatByteTransformer, MasonryLM, Dict[str, object]]:
+        cache_kw = dict(use_prefix_cache=use_prefix_cache, cache_dropout=cache_dropout, cache_scale=cache_scale)
         if preset == "smoke":
             # ~350K - 450K params each for fast CPU verification
-            ctrl = FlatByteTransformer(dim=96, n_layers=3, n_heads=4, ffn_dim=224, max_seq_len=seq_len)
-            masonry = MasonryLM(dim=64, n_byte_layers=2, n_masonry_layers=2, n_heads=4, ffn_dim=192, max_seq_len=seq_len, n_ticks=2)
+            ctrl = FlatByteTransformer(dim=96, n_layers=3, n_heads=4, ffn_dim=224, max_seq_len=seq_len, **cache_kw)
+            masonry = MasonryLM(dim=64, n_byte_layers=2, n_masonry_layers=2, n_heads=4, ffn_dim=192, max_seq_len=seq_len, n_ticks=2, **cache_kw)
             # Fine-tune control ffn_dim automatically if needed to hit <= 5% match
             target_p = count_parameters(masonry)
             # Search closest ffn_dim for Control with same dim/n_layers
             best_ctrl = ctrl
             best_diff = abs(count_parameters(ctrl) - target_p)
             for ffn in range(96, 448, 8):
-                cand = FlatByteTransformer(dim=96, n_layers=3, n_heads=4, ffn_dim=ffn, max_seq_len=seq_len)
+                cand = FlatByteTransformer(dim=96, n_layers=3, n_heads=4, ffn_dim=ffn, max_seq_len=seq_len, **cache_kw)
                 d = abs(count_parameters(cand) - target_p)
                 if d < best_diff:
                     best_diff = d
@@ -2136,17 +2305,17 @@ if HAS_TORCH:
             ctrl = best_ctrl
         elif preset == "rtx3060_kres":
             # ~2.45M params each, strictly matched (<= 1% diff), comfortable in 6.1 GB VRAM with AMP
-            masonry = MasonryLM(dim=160, n_byte_layers=4, n_masonry_layers=2, n_heads=8, ffn_dim=448, max_seq_len=seq_len, n_ticks=2)
-            ctrl = FlatByteTransformer(dim=160, n_layers=6, n_heads=8, ffn_dim=608, max_seq_len=seq_len)
+            masonry = MasonryLM(dim=160, n_byte_layers=4, n_masonry_layers=2, n_heads=8, ffn_dim=448, max_seq_len=seq_len, n_ticks=2, **cache_kw)
+            ctrl = FlatByteTransformer(dim=160, n_layers=6, n_heads=8, ffn_dim=608, max_seq_len=seq_len, **cache_kw)
         elif preset == "gpu_10m":
             # ~10M params each sized cleanly for Colab T4
-            masonry = MasonryLM(dim=256, n_byte_layers=6, n_masonry_layers=4, n_heads=8, ffn_dim=768, max_seq_len=seq_len, n_ticks=2)
+            masonry = MasonryLM(dim=256, n_byte_layers=6, n_masonry_layers=4, n_heads=8, ffn_dim=768, max_seq_len=seq_len, n_ticks=2, **cache_kw)
             target_p = count_parameters(masonry)
             best_ctrl = None
             best_diff = float("inf")
             for n_layers in (10, 11, 12, 13):
                 for ffn in range(512, 1024, 32):
-                    cand = FlatByteTransformer(dim=256, n_layers=n_layers, n_heads=8, ffn_dim=ffn, max_seq_len=seq_len)
+                    cand = FlatByteTransformer(dim=256, n_layers=n_layers, n_heads=8, ffn_dim=ffn, max_seq_len=seq_len, **cache_kw)
                     d = abs(count_parameters(cand) - target_p)
                     if d < best_diff:
                         best_diff = d
@@ -2168,7 +2337,15 @@ if HAS_TORCH:
             "params_control": p_ctrl,
             "params_masonry": p_mas,
             "rel_diff": rel_diff,
+            "prefix_cache_params_control": count_parameters(ctrl.prefix_cache) if ctrl.prefix_cache is not None else 0,
+            "prefix_cache_params_masonry": count_parameters(masonry.prefix_cache) if masonry.prefix_cache is not None else 0,
         }
+
+
+    def _byte_loss(model: nn.Module, out: torch.Tensor, target: torch.Tensor, reduction: str = "mean") -> torch.Tensor:
+        if getattr(model, "prefix_cache", None) is not None:
+            return F.nll_loss(out.reshape(-1, 256), target.reshape(-1), reduction=reduction)
+        return F.cross_entropy(out.reshape(-1, 256), target.reshape(-1), reduction=reduction)
 
 
     # -------------------------------------------------------------------------
@@ -2186,61 +2363,70 @@ if HAS_TORCH:
     ) -> Dict[str, object]:
         ctrl.eval()
         masonry.eval()
-        if corpus_mode == "kres":
-            base = (
-                b"def-fn min-u64 ring 0 from a against b to out {\n"
-                b"    if a <= b {\n"
-                b"        set-val of a to out\n"
-                b"    } else {\n"
-                b"        set-val of b to out\n"
-                b"    }\n"
-                b"}\n"
-            )
-        else:
-            base = (
-                b"The silver bridge crosses the silent valley beneath a crimson sky! "
-                b"Interlocking masonry beams negotiate local seam strain quickly and cleanly. "
-            )
-        while len(base) < seq_len:
-            base += base
-        base = base[:seq_len]
-        x0 = torch.tensor(list(base), dtype=torch.long, device=device).unsqueeze(0)
-        lat0 = pack_lattices([base], pmi_table, device=device, verify=True)
+        prev_det = torch.are_deterministic_algorithms_enabled()
+        det_enabled = False
+        if device.type == "cuda" and os.environ.get("CUBLAS_WORKSPACE_CONFIG"):
+            torch.use_deterministic_algorithms(True)
+            det_enabled = True
+        try:
+            if corpus_mode == "kres":
+                base = (
+                    b"def-fn min-u64 ring 0 from a against b to out {\n"
+                    b"    if a <= b {\n"
+                    b"        set-val of a to out\n"
+                    b"    } else {\n"
+                    b"        set-val of b to out\n"
+                    b"    }\n"
+                    b"}\n"
+                )
+            else:
+                base = (
+                    b"The silver bridge crosses the silent valley beneath a crimson sky! "
+                    b"Interlocking masonry beams negotiate local seam strain quickly and cleanly. "
+                )
+            while len(base) < seq_len:
+                base += base
+            base = base[:seq_len]
+            x0 = torch.tensor(list(base), dtype=torch.long, device=device).unsqueeze(0)
+            lat0 = pack_lattices([base], pmi_table, device=device, verify=True)
 
-        logits_c0 = ctrl(x0)
-        logits_m0 = masonry(x0, lat0, mode="causal")
+            logits_c0 = ctrl(x0)
+            logits_m0 = masonry(x0, lat0, mode="causal")
 
-        max_diff_ctrl = 0.0
-        max_diff_mas = 0.0
-        checks = 0
-        positions = [p for p in [5, 16, 33, 52, 74, 99, 118] if p < seq_len - 1]
-        for t in positions:
-            # Test mutating t+1 (immediate next byte), mid-word/space, and far future
-            mut_indices = sorted({t + 1, min(seq_len - 1, t + 3), min(seq_len - 1, t + 11)})
-            for t_prime in mut_indices:
-                mut = bytearray(base)
-                mut[t_prime] = ord("Q") if mut[t_prime] != ord("Q") else ord(" ")
-                mut_b = bytes(mut)
-                x1 = torch.tensor(list(mut_b), dtype=torch.long, device=device).unsqueeze(0)
-                lat1 = pack_lattices([mut_b], pmi_table, device=device, verify=True)
+            max_diff_ctrl = 0.0
+            max_diff_mas = 0.0
+            checks = 0
+            positions = [p for p in [5, 16, 33, 52, 74, 99, 118] if p < seq_len - 1]
+            for t in positions:
+                # Test mutating t+1 (immediate next byte), mid-word/space, and far future
+                mut_indices = sorted({t + 1, min(seq_len - 1, t + 3), min(seq_len - 1, t + 11)})
+                for t_prime in mut_indices:
+                    mut = bytearray(base)
+                    mut[t_prime] = ord("Q") if mut[t_prime] != ord("Q") else ord(" ")
+                    mut_b = bytes(mut)
+                    x1 = torch.tensor(list(mut_b), dtype=torch.long, device=device).unsqueeze(0)
+                    lat1 = pack_lattices([mut_b], pmi_table, device=device, verify=True)
 
-                logits_c1 = ctrl(x1)
-                logits_m1 = masonry(x1, lat1, mode="causal")
+                    logits_c1 = ctrl(x1)
+                    logits_m1 = masonry(x1, lat1, mode="causal")
 
-                dc = float((logits_c0[0, : t + 1] - logits_c1[0, : t + 1]).abs().max().item())
-                dm = float((logits_m0[0, : t + 1] - logits_m1[0, : t + 1]).abs().max().item())
-                max_diff_ctrl = max(max_diff_ctrl, dc)
-                max_diff_mas = max(max_diff_mas, dm)
-                assert dc == 0.0, f"Control CAUSALITY LEAK at t={t}, t'={t_prime}: max_diff={dc}"
-                assert dm == 0.0, f"MasonryLM CAUSALITY LEAK at t={t}, t'={t_prime}: max_diff={dm}"
-                checks += 1
+                    dc = float((logits_c0[0, : t + 1] - logits_c1[0, : t + 1]).abs().max().item())
+                    dm = float((logits_m0[0, : t + 1] - logits_m1[0, : t + 1]).abs().max().item())
+                    max_diff_ctrl = max(max_diff_ctrl, dc)
+                    max_diff_mas = max(max_diff_mas, dm)
+                    assert dc == 0.0, f"Control CAUSALITY LEAK at t={t}, t'={t_prime}: max_diff={dc}"
+                    assert dm == 0.0, f"MasonryLM CAUSALITY LEAK at t={t}, t'={t_prime}: max_diff={dm}"
+                    checks += 1
 
-        return {
-            "passed": True,
-            "checks": checks,
-            "control_max_abs_diff": max_diff_ctrl,
-            "masonry_max_abs_diff": max_diff_mas,
-        }
+            return {
+                "passed": True,
+                "checks": checks,
+                "control_max_abs_diff": max_diff_ctrl,
+                "masonry_max_abs_diff": max_diff_mas,
+            }
+        finally:
+            if det_enabled:
+                torch.use_deterministic_algorithms(prev_det)
 
 
     # -------------------------------------------------------------------------
@@ -2279,13 +2465,75 @@ if HAS_TORCH:
             y_t = torch.tensor([list(b) for b in ys], dtype=torch.long, device=device)
             if is_masonry:
                 lat = pack_lattices(xs, pmi_table, device=device, verify=False)
-                logits = model(x_t, lat, mode="causal")
+                out = model(x_t, lat, mode="causal")
             else:
-                logits = model(x_t)
-            nll = F.cross_entropy(logits.reshape(-1, 256), y_t.reshape(-1), reduction="sum")
+                out = model(x_t)
+            nll = _byte_loss(model, out, y_t, reduction="sum")
             total_nll += float(nll.item())
             total_bytes += int(y_t.numel())
         return total_nll / (max(1, total_bytes) * math.log(2.0))
+
+
+    @torch.no_grad()
+    def eval_prefix_cache_diagnostics(
+        model: nn.Module,
+        chunks: Sequence[bytes],
+        batch_size: int,
+        pmi_table: PMITable,
+        device: torch.device,
+        is_masonry: bool,
+    ) -> Optional[Dict[str, float]]:
+        cache: Optional[AlgorithmicPrefixCache] = getattr(model, "prefix_cache", None)
+        if cache is None or not chunks:
+            return None
+        model.eval()
+        sum_w = 0.0
+        sum_match = 0.0
+        sum_depth_active = 0.0
+        total_pos = 0
+        total_active = 0
+        for i in range(0, len(chunks), batch_size):
+            batch = chunks[i : i + batch_size]
+            xs = [c[:-1] for c in batch]
+            x_t = torch.tensor([list(b) for b in xs], dtype=torch.long, device=device)
+            if is_masonry:
+                lat = pack_lattices(xs, pmi_table, device=device, verify=False)
+                B, T = x_t.shape
+                h, pinks = model.encode_bytes_and_pinks(x_t, lat)  # type: ignore[operator]
+                p_out, b_out, _, _ = model.run_masonry(pinks, lat, mode="causal")  # type: ignore[operator]
+                zero_row = torch.zeros((1, model.dim), dtype=h.dtype, device=h.device)
+                p_pad = torch.cat([zero_row, p_out], dim=0)
+                b_pad = torch.cat([zero_row, b_out], dim=0)
+                g_pad = torch.cat([zero_row, _segmented_prefix_mean(b_out, lat)], dim=0)
+                p_vis = p_pad.index_select(0, lat.last_vis_pink_p1).view(B, T, model.dim)
+                b_vis = b_pad.index_select(0, lat.last_vis_blue_p1).view(B, T, model.dim)
+                g_vis = g_pad.index_select(0, lat.last_vis_blue_p1).view(B, T, model.dim)
+                h = h + torch.tanh(model.fuse_gate).to(h.dtype) * model.fuse_proj(torch.cat([p_vis, b_vis, g_vis], dim=-1))
+                for blk in model.dec_blocks:
+                    h = blk(h)
+                h_norm = model.norm_f(h)
+                logits = model.lm_head(h_norm)
+            else:
+                B, T = x_t.shape
+                pos = torch.arange(T, device=x_t.device)
+                h = model.byte_emb(x_t) + model.pos_emb(pos)
+                for blk in model.blocks:
+                    h = blk(h)
+                h_norm = model.norm_f(h)
+                logits = model.lm_head(h_norm)
+            _, w, has_match, norm_depth = cache(h_norm, x_t, logits, return_diagnostics=True)
+            sum_w += float(w.sum().item())
+            sum_match += float(has_match.sum().item())
+            active = has_match > 0.5
+            sum_depth_active += float((norm_depth * 7.0 * active.float()).sum().item())
+            total_pos += int(w.numel())
+            total_active += int(active.sum().item())
+        return {
+            "mean_gate_w": sum_w / max(1, total_pos),
+            "mean_gate_w_active": sum_w / max(1, total_active),
+            "match_rate": sum_match / max(1, total_pos),
+            "mean_active_depth": sum_depth_active / max(1, total_active),
+        }
 
 
     @torch.no_grad()
@@ -2322,10 +2570,10 @@ if HAS_TORCH:
                 y_t = torch.tensor(list(y_b), dtype=torch.long, device=device).unsqueeze(0)
                 if is_masonry:
                     lat = pack_lattices([x_b], pmi_table, device=device, verify=False)
-                    logits = model(x_t, lat, mode="causal")
+                    out = model(x_t, lat, mode="causal")
                 else:
-                    logits = model(x_t)
-                lp = -float(F.cross_entropy(logits.reshape(-1, 256), y_t.reshape(-1), reduction="sum").item())
+                    out = model(x_t)
+                lp = -float(_byte_loss(model, out, y_t, reduction="sum").item())
                 if lp > best_lp:
                     best_lp = lp
                     best_opt = opt
@@ -2556,153 +2804,157 @@ if HAS_TORCH:
         """
         ctrl.eval()
         masonry.eval()
-
-        scorer_names = [
-            "masonry_raw_delta",
-            "masonry_zscore_delta",
-            "flat_max_nll_union",
-            "flat_mean_nll_union",
-            "flat_max_nll_overlap",
-            "flat_mean_nll_overlap",
-        ]
-        per_case: List[Dict[str, object]] = []
-        zscore_all_identical = True
-        zscore_max_rank_mismatch = 0
-
-        for case in cases:
-            # STRICT NO-CLEAN-TWIN: never read case["clean"]!
-            pert_b = str(case["perturbed"]).encode("utf-8")[:max_seq_len]
-            ws = int(case["word_byte_start"])
-            we = int(case["word_byte_end"])
-            cat = str(case.get("category", "lexical"))
-            if len(pert_b) < 2 or we > len(pert_b):
-                continue
-
-            lat_p = pack_lattices([pert_b], pmi_table, device=device, verify=False)
-            n_seams = int(lat_p.seam_left.numel())
-            if n_seams < 5:
-                continue
-
-            # Covering seams on the buggy file's lattice (union of left & right Blue bridges)
-            cov_indices: List[int] = []
-            union_spans: List[Tuple[int, int]] = []
-            overlap_spans: List[Tuple[int, int]] = []
-            for s_idx in range(n_seams):
-                kl = int(lat_p.seam_left[s_idx].item())
-                kr = int(lat_p.seam_right[s_idx].item())
-                s0, e0 = lat_p.blue_byte_spans[kl]
-                s1, e1 = lat_p.blue_byte_spans[kr]
-                union_spans.append((min(s0, s1), max(e0, e1)))
-                overlap_spans.append((max(s0, s1), min(e0, e1)))
-                if (s0 < we and e0 > ws) or (s1 < we and e1 > ws):
-                    cov_indices.append(s_idx)
-
-            if not cov_indices:
-                continue
-            cov_set = set(cov_indices)
-            dist_indices = [
-                s_idx for s_idx in range(n_seams)
-                if all(abs(s_idx - ci) >= 2 for ci in cov_indices)
+        prev_det = torch.are_deterministic_algorithms_enabled()
+        det_enabled = False
+        if device.type == "cuda" and os.environ.get("CUBLAS_WORKSPACE_CONFIG"):
+            torch.use_deterministic_algorithms(True)
+            det_enabled = True
+        try:
+            scorer_names = [
+                "masonry_raw_delta",
+                "masonry_zscore_delta",
+                "flat_max_nll_union",
+                "flat_mean_nll_union",
+                "flat_max_nll_overlap",
+                "flat_mean_nll_overlap",
             ]
-            if not dist_indices:
-                continue
+            per_case: List[Dict[str, object]] = []
+            zscore_all_identical = True
+            zscore_max_rank_mismatch = 0
 
-            # --- Masonry-LM (bidirectional, buggy file ONLY) ---
-            xp = torch.tensor(list(pert_b), dtype=torch.long, device=device).unsqueeze(0)
-            _, pp = masonry.encode_bytes_and_pinks(xp, lat_p)
-            _, _, _, deltas_p = masonry.run_masonry(pp, lat_p, mode="bidirectional")
-            mas_raw = deltas_p[-1].norm(dim=-1).float().cpu().numpy().astype(np.float64)
-            mas_mean = float(np.mean(mas_raw))
-            mas_std = float(np.std(mas_raw))
-            mas_z = (mas_raw - mas_mean) / (mas_std if mas_std > 1e-12 else 1.0)
+            for case in cases:
+                # STRICT NO-CLEAN-TWIN: never read case["clean"]!
+                pert_b = str(case["perturbed"]).encode("utf-8")[:max_seq_len]
+                ws = int(case["word_byte_start"])
+                we = int(case["word_byte_end"])
+                cat = str(case.get("category", "lexical"))
+                if len(pert_b) < 2 or we > len(pert_b):
+                    continue
 
-            # Check exact ranking equivalence between raw and z-scored ||Delta_s||_2
-            raw_order = np.argsort(-mas_raw, kind="mergesort")
-            z_order = np.argsort(-mas_z, kind="mergesort")
-            if not np.array_equal(raw_order, z_order):
-                # Allow strictly floating-point tie rounding check
-                n_diff = int(np.sum(raw_order != z_order))
-                zscore_max_rank_mismatch = max(zscore_max_rank_mismatch, n_diff)
-                zscore_all_identical = False
+                lat_p = pack_lattices([pert_b], pmi_table, device=device, verify=False)
+                n_seams = int(lat_p.seam_left.numel())
+                if n_seams < 5:
+                    continue
 
-            # --- Control Flat Byte Transformer (causal, buggy file ONLY) ---
-            L = len(pert_b)
-            x_c = torch.tensor(list(pert_b[:-1]), dtype=torch.long, device=device).unsqueeze(0)
-            y_c = torch.tensor(list(pert_b[1:]), dtype=torch.long, device=device).unsqueeze(0)
-            logits_c = ctrl(x_c)
-            nll_pred = F.cross_entropy(
-                logits_c.reshape(-1, 256),
-                y_c.reshape(-1),
-                reduction="none",
-            ).float().cpu().numpy().astype(np.float64)
-            # Align byte_nll[b] = -log p(pert_b[b] | pert_b[:b]) for b >= 1
-            byte_nll = np.full(L, np.nan, dtype=np.float64)
-            byte_nll[1:] = nll_pred
+                # Covering seams on the buggy file's lattice (union of left & right Blue bridges)
+                cov_indices: List[int] = []
+                union_spans: List[Tuple[int, int]] = []
+                overlap_spans: List[Tuple[int, int]] = []
+                for s_idx in range(n_seams):
+                    kl = int(lat_p.seam_left[s_idx].item())
+                    kr = int(lat_p.seam_right[s_idx].item())
+                    s0, e0 = lat_p.blue_byte_spans[kl]
+                    s1, e1 = lat_p.blue_byte_spans[kr]
+                    union_spans.append((min(s0, s1), max(e0, e1)))
+                    overlap_spans.append((max(s0, s1), min(e0, e1)))
+                    if (s0 < we and e0 > ws) or (s1 < we and e1 > ws):
+                        cov_indices.append(s_idx)
 
-            flat_max_u = np.zeros(n_seams, dtype=np.float64)
-            flat_mean_u = np.zeros(n_seams, dtype=np.float64)
-            flat_max_o = np.zeros(n_seams, dtype=np.float64)
-            flat_mean_o = np.zeros(n_seams, dtype=np.float64)
-            overlap_empty_fallbacks = 0
-            for s_idx in range(n_seams):
-                us, ue = union_spans[s_idx]
-                u_slice = byte_nll[max(1, us) : min(L, ue)]
-                if u_slice.size == 0:
-                    raise ValueError(f"Empty causal union span [{us}, {ue}) for L={L}")
-                flat_max_u[s_idx] = float(np.max(u_slice))
-                flat_mean_u[s_idx] = float(np.mean(u_slice))
+                if not cov_indices:
+                    continue
+                cov_set = set(cov_indices)
+                dist_indices = [
+                    s_idx for s_idx in range(n_seams)
+                    if all(abs(s_idx - ci) >= 2 for ci in cov_indices)
+                ]
+                if not dist_indices:
+                    continue
 
-                os_, oe_ = overlap_spans[s_idx]
-                o_slice = byte_nll[max(1, os_) : min(L, oe_)]
-                if o_slice.size == 0:
-                    overlap_empty_fallbacks += 1
-                    flat_max_o[s_idx] = flat_max_u[s_idx]
-                    flat_mean_o[s_idx] = flat_mean_u[s_idx]
-                else:
-                    flat_max_o[s_idx] = float(np.max(o_slice))
-                    flat_mean_o[s_idx] = float(np.mean(o_slice))
+                # --- Masonry-LM (bidirectional, buggy file ONLY) ---
+                xp = torch.tensor(list(pert_b), dtype=torch.long, device=device).unsqueeze(0)
+                _, pp = masonry.encode_bytes_and_pinks(xp, lat_p)
+                _, _, _, deltas_p = masonry.run_masonry(pp, lat_p, mode="bidirectional")
+                mas_raw = deltas_p[-1].norm(dim=-1).float().cpu().numpy().astype(np.float64)
+                mas_mean = float(np.mean(mas_raw))
+                mas_std = float(np.std(mas_raw))
+                mas_z = (mas_raw - mas_mean) / (mas_std if mas_std > 1e-12 else 1.0)
 
-            score_map = {
-                "masonry_raw_delta": mas_raw,
-                "masonry_zscore_delta": mas_z,
-                "flat_max_nll_union": flat_max_u,
-                "flat_mean_nll_union": flat_mean_u,
-                "flat_max_nll_overlap": flat_max_o,
-                "flat_mean_nll_overlap": flat_mean_o,
-            }
-            ranks: Dict[str, Dict[str, object]] = {
-                name: _best_covering_rank_stats(arr, cov_indices)
-                for name, arr in score_map.items()
-            }
+                # Check exact ranking equivalence between raw and z-scored ||Delta_s||_2
+                raw_order = np.argsort(-mas_raw, kind="mergesort")
+                z_order = np.argsort(-mas_z, kind="mergesort")
+                if not np.array_equal(raw_order, z_order):
+                    # Allow strictly floating-point tie rounding check
+                    n_diff = int(np.sum(raw_order != z_order))
+                    zscore_max_rank_mismatch = max(zscore_max_rank_mismatch, n_diff)
+                    zscore_all_identical = False
 
-            n_cov = len(cov_indices)
-            row: Dict[str, object] = {
-                "category": cat,
-                "file": str(case.get("file", "")),
-                "line": int(case.get("line", 0)),
-                "old_word": str(case.get("old_word", "")),
-                "new_word": str(case.get("new_word", "")),
-                "n_bytes": L,
-                "word_byte_start": ws,
-                "word_byte_end": we,
-                "n_seams": n_seams,
-                "n_covering": n_cov,
-                "n_distant": len(dist_indices),
-                "random_top1": n_cov / n_seams,
-                "random_top3": _random_expected_top3(n_seams, n_cov),
-                "random_mrr": _random_expected_mrr(n_seams, n_cov),
-                "masonry_cov_mean_norm": float(np.mean(mas_raw[cov_indices])),
-                "masonry_dist_mean_norm": float(np.mean(mas_raw[dist_indices])),
-                "masonry_cov_mean_z": float(np.mean(mas_z[cov_indices])),
-                "flat_max_union_cov_mean": float(np.mean(flat_max_u[cov_indices])),
-                "flat_max_union_dist_mean": float(np.mean(flat_max_u[dist_indices])),
-                "overlap_empty_fallbacks": overlap_empty_fallbacks,
-                "ranks": ranks,
-            }
-            for extra_k in ("source", "verify_mode", "clean_rc", "mut_manifest_rc", "mut_rc", "error_snippet"):
-                if extra_k in case:
-                    row[extra_k] = case[extra_k]
-            per_case.append(row)
+                # --- Control Flat Byte Transformer (causal, buggy file ONLY) ---
+                L = len(pert_b)
+                x_c = torch.tensor(list(pert_b[:-1]), dtype=torch.long, device=device).unsqueeze(0)
+                y_c = torch.tensor(list(pert_b[1:]), dtype=torch.long, device=device).unsqueeze(0)
+                out_c = ctrl(x_c)
+                nll_pred = _byte_loss(ctrl, out_c, y_c, reduction="none").float().cpu().numpy().astype(np.float64)
+                # Align byte_nll[b] = -log p(pert_b[b] | pert_b[:b]) for b >= 1
+                byte_nll = np.full(L, np.nan, dtype=np.float64)
+                byte_nll[1:] = nll_pred
+
+                flat_max_u = np.zeros(n_seams, dtype=np.float64)
+                flat_mean_u = np.zeros(n_seams, dtype=np.float64)
+                flat_max_o = np.zeros(n_seams, dtype=np.float64)
+                flat_mean_o = np.zeros(n_seams, dtype=np.float64)
+                overlap_empty_fallbacks = 0
+                for s_idx in range(n_seams):
+                    us, ue = union_spans[s_idx]
+                    u_slice = byte_nll[max(1, us) : min(L, ue)]
+                    if u_slice.size == 0:
+                        raise ValueError(f"Empty causal union span [{us}, {ue}) for L={L}")
+                    flat_max_u[s_idx] = float(np.max(u_slice))
+                    flat_mean_u[s_idx] = float(np.mean(u_slice))
+
+                    os_, oe_ = overlap_spans[s_idx]
+                    o_slice = byte_nll[max(1, os_) : min(L, oe_)]
+                    if o_slice.size == 0:
+                        overlap_empty_fallbacks += 1
+                        flat_max_o[s_idx] = flat_max_u[s_idx]
+                        flat_mean_o[s_idx] = flat_mean_u[s_idx]
+                    else:
+                        flat_max_o[s_idx] = float(np.max(o_slice))
+                        flat_mean_o[s_idx] = float(np.mean(o_slice))
+
+                score_map = {
+                    "masonry_raw_delta": mas_raw,
+                    "masonry_zscore_delta": mas_z,
+                    "flat_max_nll_union": flat_max_u,
+                    "flat_mean_nll_union": flat_mean_u,
+                    "flat_max_nll_overlap": flat_max_o,
+                    "flat_mean_nll_overlap": flat_mean_o,
+                }
+                ranks: Dict[str, Dict[str, object]] = {
+                    name: _best_covering_rank_stats(arr, cov_indices)
+                    for name, arr in score_map.items()
+                }
+
+                n_cov = len(cov_indices)
+                row: Dict[str, object] = {
+                    "category": cat,
+                    "file": str(case.get("file", "")),
+                    "line": int(case.get("line", 0)),
+                    "old_word": str(case.get("old_word", "")),
+                    "new_word": str(case.get("new_word", "")),
+                    "n_bytes": L,
+                    "word_byte_start": ws,
+                    "word_byte_end": we,
+                    "n_seams": n_seams,
+                    "n_covering": n_cov,
+                    "n_distant": len(dist_indices),
+                    "random_top1": n_cov / n_seams,
+                    "random_top3": _random_expected_top3(n_seams, n_cov),
+                    "random_mrr": _random_expected_mrr(n_seams, n_cov),
+                    "masonry_cov_mean_norm": float(np.mean(mas_raw[cov_indices])),
+                    "masonry_dist_mean_norm": float(np.mean(mas_raw[dist_indices])),
+                    "masonry_cov_mean_z": float(np.mean(mas_z[cov_indices])),
+                    "flat_max_union_cov_mean": float(np.mean(flat_max_u[cov_indices])),
+                    "flat_max_union_dist_mean": float(np.mean(flat_max_u[dist_indices])),
+                    "overlap_empty_fallbacks": overlap_empty_fallbacks,
+                    "ranks": ranks,
+                }
+                for extra_k in ("source", "verify_mode", "clean_rc", "mut_manifest_rc", "mut_rc", "error_snippet"):
+                    if extra_k in case:
+                        row[extra_k] = case[extra_k]
+                per_case.append(row)
+        finally:
+            if det_enabled:
+                torch.use_deterministic_algorithms(prev_det)
 
         def _summarize(subset: Sequence[Dict[str, object]]) -> Dict[str, object]:
             n = len(subset)
@@ -2837,8 +3089,8 @@ if HAS_TORCH:
                         lambda_var=lambda_var,
                     )
                 else:
-                    logits = model(x_t)
-                    loss = F.cross_entropy(logits.reshape(-1, 256), y_t.reshape(-1))
+                    out = model(x_t)
+                    loss = _byte_loss(model, out, y_t, reduction="mean")
                     stats = {"l_byte": float(loss.detach().item()), "bpb_train": float(loss.detach().item() / math.log(2.0))}
 
             scaler.scale(loss).backward()
@@ -2985,6 +3237,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lambda-seam", type=float, default=None)
     p.add_argument("--lambda-bridge", type=float, default=None)
     p.add_argument("--lambda-var", type=float, default=None)
+    p.add_argument("--with-prefix-cache", action="store_true", help="Run 5-arm ablation adding Algorithmic 7-byte PrefixCache to Control, Masonry-LM, and Frozen Masonry-LM post-hoc")
+    p.add_argument("--cache-dropout", type=float, default=0.25, help="PrefixCache training dropout probability (default: 0.25)")
+    p.add_argument("--cache-scale", type=float, default=1.5, help="PrefixCache exponential depth weight scale (default: 1.5)")
+    p.add_argument("--posthoc-steps", type=int, default=60, help="Optimization steps for Arm 5 Frozen Masonry + Post-Hoc PrefixCache (default: 60)")
+    p.add_argument("--posthoc-lr", type=float, default=5e-3, help="Learning rate for Arm 5 Frozen Masonry + Post-Hoc PrefixCache (default: 5e-3)")
+    p.add_argument("--posthoc-cache-dropout", type=float, default=0.0, help="Cache dropout during Arm 5 post-hoc calibration (default: 0.0)")
     return p.parse_args()
 
 
@@ -3135,9 +3393,457 @@ def main() -> None:
     print(
         f"[env] preset={preset} | corpus_mode={corpus_mode} | device={device} | amp={use_amp} | "
         f"seq_len={seq_len} | batch={batch_size} | steps={steps} | lr={lr} | "
-        f"lambdas=({lam_seam}, {lam_bridge}, {lam_var})"
+        f"lambdas=({lam_seam}, {lam_bridge}, {lam_var}) | with_prefix_cache={args.with_prefix_cache}"
     )
     print(f"[data] train_bytes={len(train_bytes):,} | val_bytes={len(val_bytes):,} | ood_bytes={len(ood_bytes):,}")
+
+    # 5. Prepare identical chunk streams for airtight BPB comparison
+    train_chunks = make_chunks(train_bytes, seq_len=seq_len, stride=max(16, seq_len // 2))
+    val_chunks = make_chunks(val_bytes, seq_len=seq_len, stride=seq_len, max_chunks=val_max_chunks)
+    ood_chunks = make_chunks(ood_bytes, seq_len=seq_len, stride=seq_len, max_chunks=ood_max_chunks)
+    print(f"[chunks] train={len(train_chunks)} | val={len(val_chunks)} | ood={len(ood_chunks)}")
+
+    # Per-file / per-group chunk dicts (used for Kres detailed BPB breakdowns)
+    kres_val_file_chunks: Dict[str, List[bytes]] = {}
+    kres_ood_group_chunks: Dict[str, List[bytes]] = {}
+    kres_ood_file_chunks: Dict[str, List[bytes]] = {}
+    if corpus_mode == "kres":
+        kres_root_p = Path(args.kres_root)
+        for rel in _KRES_VAL_FILES:
+            fb = (kres_root_p / rel).read_bytes()
+            kres_val_file_chunks[rel] = make_chunks(fb, seq_len=seq_len, stride=seq_len, max_chunks=val_max_chunks)
+        std_bytes_list: List[bytes] = []
+        bench_bytes_list: List[bytes] = []
+        for rel in _KRES_OOD_FILES:
+            fb = (kres_root_p / rel).read_bytes()
+            kres_ood_file_chunks[rel] = make_chunks(fb, seq_len=seq_len, stride=seq_len, max_chunks=ood_max_chunks)
+            if rel.startswith("std/"):
+                std_bytes_list.append(fb)
+            else:
+                bench_bytes_list.append(fb)
+        kres_ood_group_chunks["std/*"] = make_chunks(b"\n\n".join(std_bytes_list), seq_len=seq_len, stride=seq_len, max_chunks=ood_max_chunks)
+        kres_ood_group_chunks["bench/*"] = make_chunks(b"\n\n".join(bench_bytes_list), seq_len=seq_len, stride=seq_len, max_chunks=ood_max_chunks)
+
+    if args.with_prefix_cache:
+        infill_cases = ds["infill_cases"]  # type: ignore[assignment]
+        strain_cases = ds["strain_cases"]  # type: ignore[assignment]
+        bug_cases = ds.get("compiler_bug_cases", []) if corpus_mode == "kres" else []  # type: ignore[assignment]
+        sem_cases = ds.get("semantic_bug_cases", []) if corpus_mode == "kres" else []  # type: ignore[assignment]
+        unpaired_cases: List[Dict[str, object]] = []
+        if corpus_mode == "kres":
+            for c in bug_cases:
+                item = {k: v for k, v in c.items() if k != "clean"}
+                item["category"] = "lexical"
+                unpaired_cases.append(item)
+            for c in sem_cases:
+                item = {k: v for k, v in c.items() if k != "clean"}
+                unpaired_cases.append(item)
+
+        def _seed_all(s: int) -> None:
+            torch.manual_seed(s)
+            np.random.seed(s)
+            random.seed(s)
+
+        # Build base pair and cached pair with matched backbone initializations
+        _seed_all(args.seed)
+        ctrl_base, mas_base, p_base = build_matched_models(preset, seq_len=seq_len, device=device, use_prefix_cache=False)
+        _seed_all(args.seed)
+        ctrl_cache, mas_cache, p_cache = build_matched_models(
+            preset,
+            seq_len=seq_len,
+            device=device,
+            use_prefix_cache=True,
+            cache_dropout=args.cache_dropout,
+            cache_scale=args.cache_scale,
+        )
+        assert p_base["rel_diff"] <= 0.01 or preset != "rtx3060_kres", f"Base rel_diff > 1%: {p_base['rel_diff']:.4%}"
+        assert p_cache["rel_diff"] <= 0.01 or preset != "rtx3060_kres", f"Cache rel_diff > 1%: {p_cache['rel_diff']:.4%}"
+        print(
+            f"[params:base ] control={p_base['params_control']:,} | masonry={p_base['params_masonry']:,} | "
+            f"rel_diff={p_base['rel_diff']:.4%}"
+        )
+        print(
+            f"[params:cache] control={p_cache['params_control']:,} (+{p_cache['prefix_cache_params_control']}) | "
+            f"masonry={p_cache['params_masonry']:,} (+{p_cache['prefix_cache_params_masonry']}) | "
+            f"rel_diff={p_cache['rel_diff']:.4%}"
+        )
+
+        # Hard 21-check causality leak assertion on ALL 4 arms (exact max_abs_diff == 0.0!)
+        caus_base = verify_torch_causality_leak(ctrl_base, mas_base, pmi_table, device=device, seq_len=seq_len, corpus_mode=corpus_mode)
+        caus_cache = verify_torch_causality_leak(ctrl_cache, mas_cache, pmi_table, device=device, seq_len=seq_len, corpus_mode=corpus_mode)
+        print(
+            f"[causality:base ] PASSED | checks={caus_base['checks']} | "
+            f"FlatByte={caus_base['control_max_abs_diff']:.1f} | Masonry={caus_base['masonry_max_abs_diff']:.1f}"
+        )
+        print(
+            f"[causality:cache] PASSED | checks={caus_cache['checks']} | "
+            f"FlatByte+Cache={caus_cache['control_max_abs_diff']:.1f} | Masonry+Cache={caus_cache['masonry_max_abs_diff']:.1f}"
+        )
+
+        arms_spec = [
+            ("FlatByte", ctrl_base, False, False, p_base["params_control"], caus_base["control_max_abs_diff"], caus_base["checks"]),
+            ("FlatByte+PrefixCache", ctrl_cache, False, True, p_cache["params_control"], caus_cache["control_max_abs_diff"], caus_cache["checks"]),
+            ("Masonry-LM", mas_base, True, False, p_base["params_masonry"], caus_base["masonry_max_abs_diff"], caus_base["checks"]),
+            ("Masonry-LM+PrefixCache", mas_cache, True, True, p_cache["params_masonry"], caus_cache["masonry_max_abs_diff"], caus_cache["checks"]),
+        ]
+
+        arm_results: Dict[str, Dict[str, object]] = {}
+        t_all_4 = time.perf_counter()
+        for arm_name, model, is_mas, has_cache, n_params, caus_diff, caus_checks in arms_spec:
+            _seed_all(args.seed)
+            t_arm = time.perf_counter()
+            curve, aux = train_one_model(
+                arm_name, model, train_chunks, val_chunks, pmi_table, device,
+                is_masonry=is_mas, steps=steps, batch_size=batch_size, lr=lr,
+                eval_every=eval_every, use_amp=use_amp, seed=args.seed,
+                lambda_seam=lam_seam, lambda_bridge=lam_bridge, lambda_var=lam_var,
+            )
+            arm_wall = time.perf_counter() - t_arm
+            val_bpb = curve[-1]["val_bpb"]
+            ood_bpb = eval_bpb(model, ood_chunks, batch_size, pmi_table, device, is_masonry=is_mas)
+            val_per_file = {
+                rel: eval_bpb(model, ch, batch_size, pmi_table, device, is_masonry=is_mas)
+                for rel, ch in kres_val_file_chunks.items()
+                if ch
+            }
+            ood_per_group = {
+                grp: eval_bpb(model, ch, batch_size, pmi_table, device, is_masonry=is_mas)
+                for grp, ch in kres_ood_group_chunks.items()
+                if ch
+            }
+            ood_per_file = {
+                rel: eval_bpb(model, ch, batch_size, pmi_table, device, is_masonry=is_mas)
+                for rel, ch in kres_ood_file_chunks.items()
+                if ch
+            }
+            infill = eval_infill_accuracy(model, infill_cases, pmi_table, device, is_masonry=is_mas, max_seq_len=seq_len)
+            cache_diag_val = eval_prefix_cache_diagnostics(model, val_chunks, batch_size, pmi_table, device, is_masonry=is_mas) if has_cache else None
+            cache_diag_ood = eval_prefix_cache_diagnostics(model, ood_chunks, batch_size, pmi_table, device, is_masonry=is_mas) if has_cache else None
+
+            t3_arm = eval_test3_strain_localization(model, strain_cases, pmi_table, device, max_seq_len=seq_len) if is_mas else None
+            t4_arm = eval_test3_strain_localization(model, bug_cases, pmi_table, device, max_seq_len=seq_len) if (is_mas and corpus_mode == "kres") else None
+            t4b_arm = eval_test3_strain_localization(model, sem_cases, pmi_table, device, max_seq_len=seq_len) if (is_mas and corpus_mode == "kres") else None
+
+            arm_results[arm_name] = {
+                "name": arm_name,
+                "is_masonry": is_mas,
+                "has_prefix_cache": has_cache,
+                "params": n_params,
+                "trainable_params": n_params,
+                "rel_diff_vs_flat_control": abs(n_params - p_base["params_control"]) / p_base["params_control"],
+                "wall_time_s": arm_wall,
+                "causality_checks": caus_checks,
+                "causality_max_abs_diff": caus_diff,
+                "val_bpb": val_bpb,
+                "val_bpb_per_file": val_per_file,
+                "ood_bpb": ood_bpb,
+                "ood_bpb_per_group": ood_per_group,
+                "ood_bpb_per_file": ood_per_file,
+                "infill_acc": infill["accuracy"],
+                "infill_n": infill["n_cases"],
+                "cache_diag_val": cache_diag_val,
+                "cache_diag_ood": cache_diag_ood,
+                "curve": curve,
+                "aux_logs": aux if is_mas else [],
+                "test3_strain": t3_arm,
+                "test4_kres_compiler_bugs": t4_arm,
+                "test4b_kres_semantic_bugs": t4b_arm,
+            }
+
+        # Arm 5: Frozen Masonry + Post-Hoc PrefixCache (only 162 trainable params at dim=160)
+        arm5_name = "FrozenMasonry+PostHocCache"
+        _seed_all(args.seed)
+        posthoc_model = copy.deepcopy(mas_base)
+        posthoc_model.to(device)
+        for p_backbone in posthoc_model.parameters():
+            p_backbone.requires_grad_(False)
+        posthoc_cache = AlgorithmicPrefixCache(
+            dim=posthoc_model.dim,
+            scale=args.cache_scale,
+            cache_dropout=args.posthoc_cache_dropout,
+        ).to(device)
+        posthoc_model.prefix_cache = posthoc_cache
+
+        posthoc_trainable_params = count_parameters(posthoc_model)
+        posthoc_cache_params = count_parameters(posthoc_cache)
+        posthoc_total_params = sum(p.numel() for p in posthoc_model.parameters())
+        assert posthoc_trainable_params == posthoc_cache_params, (
+            f"Expected only PrefixCache trainable, got {posthoc_trainable_params} vs {posthoc_cache_params}"
+        )
+        assert posthoc_total_params == p_base["params_masonry"] + posthoc_cache_params
+
+        t_arm5 = time.perf_counter()
+        rng_ph = random.Random(args.seed)
+        opt_ph = torch.optim.AdamW(posthoc_cache.parameters(), lr=args.posthoc_lr)
+        ph_eval_every = max(1, args.posthoc_steps // 4)
+        ph_curve: List[Dict[str, float]] = []
+        ph_bytes_seen = 0
+        bpb0_ph = eval_bpb(posthoc_model, val_chunks, batch_size, pmi_table, device, is_masonry=True)
+        ph_curve.append({"step": 0, "bytes_seen": 0, "val_bpb": bpb0_ph, "elapsed_s": 0.0})
+        print(
+            f"[{arm5_name}] step {0:4d}/{args.posthoc_steps} | trainable={posthoc_trainable_params} | "
+            f"val_bpb={bpb0_ph:.4f}"
+        )
+
+        posthoc_model.eval()
+        posthoc_cache.train()
+        for step_ph in range(1, args.posthoc_steps + 1):
+            batch_ph = [train_chunks[rng_ph.randrange(len(train_chunks))] for _ in range(batch_size)]
+            xs_ph = [c[:-1] for c in batch_ph]
+            ys_ph = [c[1:] for c in batch_ph]
+            x_ph = torch.tensor([list(b) for b in xs_ph], dtype=torch.long, device=device)
+            y_ph = torch.tensor([list(b) for b in ys_ph], dtype=torch.long, device=device)
+            ph_bytes_seen += int(y_ph.numel())
+
+            lat_ph = pack_lattices(xs_ph, pmi_table, device=device, verify=False)
+            with torch.no_grad():
+                B_ph, T_ph = x_ph.shape
+                h_ph, pinks_ph = posthoc_model.encode_bytes_and_pinks(x_ph, lat_ph)
+                p_ph, b_ph, _, _ = posthoc_model.run_masonry(pinks_ph, lat_ph, mode="causal")
+                zero_row = torch.zeros((1, posthoc_model.dim), dtype=h_ph.dtype, device=h_ph.device)
+                p_pad = torch.cat([zero_row, p_ph], dim=0)
+                b_pad = torch.cat([zero_row, b_ph], dim=0)
+                g_pad = torch.cat([zero_row, _segmented_prefix_mean(b_ph, lat_ph)], dim=0)
+                p_vis = p_pad.index_select(0, lat_ph.last_vis_pink_p1).view(B_ph, T_ph, posthoc_model.dim)
+                b_vis = b_pad.index_select(0, lat_ph.last_vis_blue_p1).view(B_ph, T_ph, posthoc_model.dim)
+                g_vis = g_pad.index_select(0, lat_ph.last_vis_blue_p1).view(B_ph, T_ph, posthoc_model.dim)
+                h_dec = h_ph + torch.tanh(posthoc_model.fuse_gate).to(h_ph.dtype) * posthoc_model.fuse_proj(
+                    torch.cat([p_vis, b_vis, g_vis], dim=-1)
+                )
+                for blk in posthoc_model.dec_blocks:
+                    h_dec = blk(h_dec)
+                h_norm_ph = posthoc_model.norm_f(h_dec)
+                logits_ph = posthoc_model.lm_head(h_norm_ph)
+
+            opt_ph.zero_grad(set_to_none=True)
+            log_probs_ph = posthoc_cache(h_norm_ph, x_ph, logits_ph)
+            loss_ph = F.nll_loss(log_probs_ph.reshape(-1, 256), y_ph.reshape(-1))
+            loss_ph.backward()
+            opt_ph.step()
+
+            if step_ph % ph_eval_every == 0 or step_ph == args.posthoc_steps:
+                posthoc_cache.eval()
+                vb_ph = eval_bpb(posthoc_model, val_chunks, batch_size, pmi_table, device, is_masonry=True)
+                posthoc_cache.train()
+                el_ph = time.perf_counter() - t_arm5
+                ph_curve.append({"step": step_ph, "bytes_seen": ph_bytes_seen, "val_bpb": vb_ph, "elapsed_s": el_ph})
+                print(
+                    f"[{arm5_name}] step {step_ph:4d}/{args.posthoc_steps} | bytes={ph_bytes_seen:9d} | "
+                    f"train_bpb={loss_ph.detach().item() / math.log(2.0):.3f} | val_bpb={vb_ph:.4f} | {el_ph:.2f}s"
+                )
+
+        arm5_wall = time.perf_counter() - t_arm5
+        posthoc_model.eval()
+
+        # Verify EXACT zero backbone drift against Arm 3 (mas_base)
+        base_named = dict(mas_base.named_parameters())
+        ph_named = dict(posthoc_model.named_parameters())
+        max_backbone_drift = 0.0
+        for pname, p_ref in base_named.items():
+            assert pname in ph_named, f"Missing backbone param in Arm 5: {pname}"
+            assert not ph_named[pname].requires_grad, f"Backbone param unfrozen in Arm 5: {pname}"
+            drift = float((p_ref.detach() - ph_named[pname].detach()).abs().max().item())
+            max_backbone_drift = max(max_backbone_drift, drift)
+        assert max_backbone_drift == 0.0, f"Backbone drift detected in Arm 5: max_abs_diff={max_backbone_drift}"
+
+        # Verify EXACT 0.0 causality leak across all 21 checks for Arm 5
+        caus_posthoc = verify_torch_causality_leak(
+            ctrl_cache, posthoc_model, pmi_table, device=device, seq_len=seq_len, corpus_mode=corpus_mode
+        )
+        print(
+            f"[causality:posthoc] PASSED | checks={caus_posthoc['checks']} | "
+            f"backbone_max_abs_diff={max_backbone_drift:.1f} | "
+            f"FrozenMasonry+PostHocCache={caus_posthoc['masonry_max_abs_diff']:.1f}"
+        )
+
+        val_bpb_ph = ph_curve[-1]["val_bpb"]
+        ood_bpb_ph = eval_bpb(posthoc_model, ood_chunks, batch_size, pmi_table, device, is_masonry=True)
+        val_per_file_ph = {
+            rel: eval_bpb(posthoc_model, ch, batch_size, pmi_table, device, is_masonry=True)
+            for rel, ch in kres_val_file_chunks.items()
+            if ch
+        }
+        ood_per_group_ph = {
+            grp: eval_bpb(posthoc_model, ch, batch_size, pmi_table, device, is_masonry=True)
+            for grp, ch in kres_ood_group_chunks.items()
+            if ch
+        }
+        ood_per_file_ph = {
+            rel: eval_bpb(posthoc_model, ch, batch_size, pmi_table, device, is_masonry=True)
+            for rel, ch in kres_ood_file_chunks.items()
+            if ch
+        }
+        infill_ph = eval_infill_accuracy(posthoc_model, infill_cases, pmi_table, device, is_masonry=True, max_seq_len=seq_len)
+        cache_diag_val_ph = eval_prefix_cache_diagnostics(posthoc_model, val_chunks, batch_size, pmi_table, device, is_masonry=True)
+        cache_diag_ood_ph = eval_prefix_cache_diagnostics(posthoc_model, ood_chunks, batch_size, pmi_table, device, is_masonry=True)
+        t3_ph = eval_test3_strain_localization(posthoc_model, strain_cases, pmi_table, device, max_seq_len=seq_len)
+        t4_ph = eval_test3_strain_localization(posthoc_model, bug_cases, pmi_table, device, max_seq_len=seq_len) if corpus_mode == "kres" else None
+        t4b_ph = eval_test3_strain_localization(posthoc_model, sem_cases, pmi_table, device, max_seq_len=seq_len) if corpus_mode == "kres" else None
+
+        arm_results[arm5_name] = {
+            "name": arm5_name,
+            "is_masonry": True,
+            "has_prefix_cache": True,
+            "is_posthoc_frozen": True,
+            "params": posthoc_total_params,
+            "trainable_params": posthoc_trainable_params,
+            "backbone_max_abs_diff": max_backbone_drift,
+            "rel_diff_vs_flat_control": abs(posthoc_total_params - p_base["params_control"]) / p_base["params_control"],
+            "wall_time_s": arm5_wall,
+            "causality_checks": caus_posthoc["checks"],
+            "causality_max_abs_diff": caus_posthoc["masonry_max_abs_diff"],
+            "val_bpb": val_bpb_ph,
+            "val_bpb_per_file": val_per_file_ph,
+            "ood_bpb": ood_bpb_ph,
+            "ood_bpb_per_group": ood_per_group_ph,
+            "ood_bpb_per_file": ood_per_file_ph,
+            "infill_acc": infill_ph["accuracy"],
+            "infill_n": infill_ph["n_cases"],
+            "cache_diag_val": cache_diag_val_ph,
+            "cache_diag_ood": cache_diag_ood_ph,
+            "curve": ph_curve,
+            "aux_logs": [],
+            "test3_strain": t3_ph,
+            "test4_kres_compiler_bugs": t4_ph,
+            "test4b_kres_semantic_bugs": t4b_ph,
+        }
+        arm_order = [name for name, *_ in arms_spec] + [arm5_name]
+        total_wall_5 = time.perf_counter() - t_all_4
+
+        # Run Test 4c unpaired localization cleanly for base pair, cache pair, and post-hoc Arm 5
+        t4c_base = eval_test4c_unpaired_localization(ctrl_base, mas_base, unpaired_cases, pmi_table, device, max_seq_len=seq_len) if corpus_mode == "kres" else None
+        t4c_cache = eval_test4c_unpaired_localization(ctrl_cache, mas_cache, unpaired_cases, pmi_table, device, max_seq_len=seq_len) if corpus_mode == "kres" else None
+        t4c_posthoc = eval_test4c_unpaired_localization(ctrl_cache, posthoc_model, unpaired_cases, pmi_table, device, max_seq_len=seq_len) if corpus_mode == "kres" else None
+        if t4c_base is not None and t4c_posthoc is not None:
+            for c_b, c_p in zip(t4c_base["per_case"], t4c_posthoc["per_case"]):
+                assert c_b["masonry_cov_mean_norm"] == c_p["masonry_cov_mean_norm"], "Arm 5 Test 4c cov norm drifted!"
+                assert c_b["masonry_dist_mean_norm"] == c_p["masonry_dist_mean_norm"], "Arm 5 Test 4c dist norm drifted!"
+                assert c_b["ranks"]["masonry_raw_delta"] == c_p["ranks"]["masonry_raw_delta"], "Arm 5 Test 4c rank drifted!"
+
+        infill_by_file = dict(collections.Counter(str(c.get("file", "")) for c in infill_cases))
+        out_5arm = {
+            "mode": "5arm_prefix_cache_ablation",
+            "preset": preset,
+            "corpus_mode": corpus_mode,
+            "device": str(device),
+            "wall_time_s": total_wall_5,
+            "seq_len": seq_len,
+            "batch_size": batch_size,
+            "steps": steps,
+            "lr": lr,
+            "seed": args.seed,
+            "lambdas": {"seam": lam_seam, "bridge": lam_bridge, "var": lam_var},
+            "prefix_cache_cfg": {"depth_bytes": 7, "min_match_depth": 2, "scale": args.cache_scale, "laplace_eps": 1e-4, "cache_dropout": args.cache_dropout},
+            "posthoc_cfg": {"steps": args.posthoc_steps, "lr": args.posthoc_lr, "cache_dropout": args.posthoc_cache_dropout, "trainable_params": posthoc_trainable_params, "backbone_max_abs_diff": max_backbone_drift},
+            "params_base": p_base,
+            "params_cache": p_cache,
+            "causality_base": caus_base,
+            "causality_cache": caus_cache,
+            "causality_posthoc": caus_posthoc,
+            "kres_lattice_stats": kres_lattice_stats,
+            "infill_by_file": infill_by_file,
+            "arms": arm_results,
+            "test4c_base": t4c_base,
+            "test4c_cache": t4c_cache,
+            "test4c_posthoc": t4c_posthoc,
+        }
+        if corpus_mode == "kres":
+            out_5arm["kres_splits"] = {"train": ds["train_meta"], "val": ds["val_meta"], "ood": ds["ood_meta"]}
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+        json_path = out_dir / "metrics_5arm.json"
+        json_path.write_text(json.dumps(out_5arm, indent=2), encoding="utf-8")
+
+        print("\n================ 5-ARM PREFIX-CACHE ABLATION SUMMARY ================")
+        print(f"Total wall time: {total_wall_5:.2f}s | device={device} | seed={args.seed} | steps={steps} | seq_len={seq_len} | bs={batch_size}")
+        print(
+            f"PrefixCache cfg: 7-byte int64 key | min_depth=2 | scale={args.cache_scale} | "
+            f"laplace_eps=1e-4 | train_dropout={args.cache_dropout} | "
+            f"posthoc=(steps={args.posthoc_steps}, lr={args.posthoc_lr}, dropout={args.posthoc_cache_dropout}, "
+            f"trainable={posthoc_trainable_params}, backbone_drift={max_backbone_drift:.1f})"
+        )
+        print(f"{'Arm':28s} | {'Params (diff)':>18s} | {'Wall':>6s} | {'Caus':>4s} | {'ValBPB':>6s} | {'OODBPB':>6s} | {'Infill':>7s}")
+        print("-" * 92)
+        for arm_name in arm_order:
+            r = arm_results[arm_name]
+            print(
+                f"{arm_name:28s} | {r['params']:>9,} ({r['rel_diff_vs_flat_control']:5.2%}) | "
+                f"{r['wall_time_s']:5.1f}s | {r['causality_max_abs_diff']:4.1f} | "
+                f"{r['val_bpb']:6.4f} | {r['ood_bpb']:6.4f} | {r['infill_acc']:6.1%}"
+            )
+        if corpus_mode == "kres":
+            print("\n--- Per-File Val BPB ---")
+            print(f"{'Arm':28s} | {'kres_vulkan':>11s} | {'chacha':>10s} | {'elf_forge':>10s}")
+            for arm_name in arm_order:
+                vp = arm_results[arm_name]["val_bpb_per_file"]
+                print(
+                    f"{arm_name:28s} | {vp.get('tools/kres_vulkan.kres', float('nan')):11.4f} | "
+                    f"{vp.get('bench/suite/chacha.kres', float('nan')):10.4f} | "
+                    f"{vp.get('examples/elf_forge.kres', float('nan')):10.4f}"
+                )
+            print("\n--- Per-Group OOD BPB ---")
+            print(f"{'Arm':28s} | {'std/*':>10s} | {'bench/*':>10s}")
+            for arm_name in arm_order:
+                op = arm_results[arm_name]["ood_bpb_per_group"]
+                print(f"{arm_name:28s} | {op.get('std/*', float('nan')):10.4f} | {op.get('bench/*', float('nan')):10.4f}")
+            print("\n--- Per-File OOD BPB ---")
+            for arm_name in arm_order:
+                of = arm_results[arm_name]["ood_bpb_per_file"]
+                line = " | ".join(f"{Path(k).name}={v:.4f}" for k, v in of.items())
+                print(f"  {arm_name:28s}: {line}")
+
+        print("\n--- PrefixCache Diagnostics (Eval Mode, Dropout OFF) ---")
+        for arm_name in ("FlatByte+PrefixCache", "Masonry-LM+PrefixCache", arm5_name):
+            dv = arm_results[arm_name]["cache_diag_val"]
+            do = arm_results[arm_name]["cache_diag_ood"]
+            if dv and do:
+                print(
+                    f"  {arm_name:28s} | VAL: match={dv['match_rate']:.1%} avg_depth={dv['mean_active_depth']:.2f} "
+                    f"w_all={dv['mean_gate_w']:.4f} w_act={dv['mean_gate_w_active']:.4f} | "
+                    f"OOD: match={do['match_rate']:.1%} avg_depth={do['mean_active_depth']:.2f} "
+                    f"w_all={do['mean_gate_w']:.4f} w_act={do['mean_gate_w_active']:.4f}"
+                )
+
+        if t4c_base is not None and t4c_cache is not None and t4c_posthoc is not None:
+            print("\n--- Test 4c Unpaired Single-File `ring_violation` (NO Clean Twin!) ---")
+            rv_b = t4c_base["by_category"]["ring_violation"]
+            rv_c = t4c_cache["by_category"]["ring_violation"]
+            rv_p = t4c_posthoc["by_category"]["ring_violation"]
+            print(
+                f"  n={rv_b['n_cases']} | avg_seams={rv_b['mean_n_seams']:.1f} avg_cov={rv_b['mean_n_covering']:.1f} | "
+                f"Random: Top-1={rv_b['random_top1']:.1%} Top-3={rv_b['random_top3']:.1%} MRR={rv_b['random_mrr']:.4f}"
+            )
+            rows_4c = [
+                ("FlatByte (max_nll_u)", rv_b["scorers"]["flat_max_nll_union"]),
+                ("FlatByte (mean_nll_u)", rv_b["scorers"]["flat_mean_nll_union"]),
+                ("FlatByte+Cache (max_nll_u)", rv_c["scorers"]["flat_max_nll_union"]),
+                ("FlatByte+Cache (mean_nll_u)", rv_c["scorers"]["flat_mean_nll_union"]),
+                ("FlatByte+Cache (max_nll_o)", rv_c["scorers"]["flat_max_nll_overlap"]),
+                ("Masonry (raw_delta)", rv_b["scorers"]["masonry_raw_delta"]),
+                ("Masonry+Cache (raw_delta)", rv_c["scorers"]["masonry_raw_delta"]),
+                ("FrozenMasonry+PH (raw_delta)", rv_p["scorers"]["masonry_raw_delta"]),
+            ]
+            for label, sc in rows_4c:
+                tie_note = f" (ties={sc['n_tied_cases']})" if sc["n_tied_cases"] else ""
+                print(f"    {label:30s}: Top-1={sc['top1']:6.1%} | Top-3={sc['top3']:6.1%} | MRR={sc['mrr']:.4f}{tie_note}")
+            print("\n--- Test 4c Unpaired Single-File `overall` ---")
+            ov_b = t4c_base["overall"]
+            ov_c = t4c_cache["overall"]
+            ov_p = t4c_posthoc["overall"]
+            print(
+                f"  n={ov_b['n_cases']} | Random: Top-1={ov_b['random_top1']:.1%} Top-3={ov_b['random_top3']:.1%} MRR={ov_b['random_mrr']:.4f}"
+            )
+            for label, sc in [
+                ("FlatByte (max_nll_u)", ov_b["scorers"]["flat_max_nll_union"]),
+                ("FlatByte+Cache (max_nll_u)", ov_c["scorers"]["flat_max_nll_union"]),
+                ("Masonry (raw_delta)", ov_b["scorers"]["masonry_raw_delta"]),
+                ("Masonry+Cache (raw_delta)", ov_c["scorers"]["masonry_raw_delta"]),
+                ("FrozenMasonry+PH (raw_delta)", ov_p["scorers"]["masonry_raw_delta"]),
+            ]:
+                print(f"    {label:30s}: Top-1={sc['top1']:6.1%} | Top-3={sc['top3']:6.1%} | MRR={sc['mrr']:.4f}")
+        print(f"\nMetrics saved: {json_path}")
+        print("=====================================================================")
+        return
 
     ctrl, masonry, p_info = build_matched_models(preset, seq_len=seq_len, device=device)
     print(
@@ -3152,12 +3858,6 @@ def main() -> None:
         f"control_max_diff={caus_check['control_max_abs_diff']:.1f} | "
         f"masonry_max_diff={caus_check['masonry_max_abs_diff']:.1f}"
     )
-
-    # 5. Prepare identical chunk streams for airtight BPB comparison
-    train_chunks = make_chunks(train_bytes, seq_len=seq_len, stride=max(16, seq_len // 2))
-    val_chunks = make_chunks(val_bytes, seq_len=seq_len, stride=seq_len, max_chunks=val_max_chunks)
-    ood_chunks = make_chunks(ood_bytes, seq_len=seq_len, stride=seq_len, max_chunks=ood_max_chunks)
-    print(f"[chunks] train={len(train_chunks)} | val={len(val_chunks)} | ood={len(ood_chunks)}")
 
     # 6. Train Control & Treatment
     t_all = time.perf_counter()
