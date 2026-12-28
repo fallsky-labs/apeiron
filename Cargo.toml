@@ -1,0 +1,9 @@
+[package]
+name = "phialba"
+version = "0.1.0"
+edition = "2021"
+description = "Phialba — Zero-dependency homeostatically regulated closed-loop skill acquisition research suite (2D/3D physics, Wall #2 discovery, real Python synthesis)"
+
+[profile.release]
+opt-level = 3
+lto = "thin"

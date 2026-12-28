@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+<title id="title">Apeiron vertical logo lockup</title>
+<desc id="desc">Apeiron wordmark in the exact flat, geometric visual language of the supplied Phialba logo: same glyph, small starburst, and widely tracked white sans-serif lettering on Solar Aureate gold.</desc>
+<rect width="1024" height="1024" fill="#EAB74D"/>
+<g transform="translate(374 256)"><path d="M 138,36.5 A 138,129.5 0 1 1 138,295.5 A 138,129.5 0 1 1 138,36.5 Z M 138,68.5 A 100.5,97.5 0 1 0 138,263.5 A 100.5,97.5 0 1 0 138,68.5 Z" fill="#FFFFFF" fill-rule="evenodd"/><rect x="119" y="0" width="38" height="332" fill="#FFFFFF"/><rect x="240" y="39" width="36" height="255" fill="#FFFFFF"/></g>
+<g fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="square">
+<path d="M512 626V678 M486 652H538 M494 634L530 670 M530 634L494 670"/>
+</g>
+<text x="512" y="768" text-anchor="middle" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="300" letter-spacing="15">APEIRON</text>
+</svg>

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820" role="img" aria-labelledby="title desc">
+  <title id="title">Apeiron two-binary trusted-kernel boundary</title>
+  <desc id="desc">Two-binary isolation separating the extensible Apeiron outer loop from a pre-compiled kernel_verifier binary returning nonce-authenticated flat JSON verdicts.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#A77B2E"/></marker>
+    <style>
+      .head{font:700 39px Inter,ui-sans-serif,system-ui,sans-serif;fill:#24211B}
+      .sub{font:400 18px Inter,ui-sans-serif,system-ui,sans-serif;fill:#6B655B}
+      .label{font:700 20px Inter,ui-sans-serif,system-ui,sans-serif}
+      .body{font:400 15px Inter,ui-sans-serif,system-ui,sans-serif}
+      .tag{font:700 12px Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:1.5px}
+    </style>
+  </defs>
+  <rect width="1400" height="820" fill="#FFFDF8"/>
+  <rect width="1400" height="10" fill="#EAB74D"/>
+  <text x="80" y="86" class="head">TWO-BINARY TRUST BOUNDARY</text>
+  <text x="82" y="122" class="sub">Apeiron may evolve its outer loop; a separate kernel_verifier binary decides what persists.</text>
+
+  <rect x="80" y="178" width="790" height="540" rx="22" fill="#FFF8E5" stroke="#D6A126" stroke-width="2.5"/>
+  <text x="118" y="224" class="tag" fill="#856024">EXTENSIBLE OUTER BINARY</text>
+  <text x="118" y="264" class="label" fill="#24211B">Candidate generation &amp; learning</text>
+  <g fill="#FFFFFF" stroke="#E3D8C4" stroke-width="2">
+    <rect x="118" y="302" width="330" height="108" rx="14"/>
+    <rect x="488" y="302" width="330" height="108" rx="14"/>
+    <rect x="118" y="438" width="330" height="108" rx="14"/>
+    <rect x="488" y="438" width="330" height="108" rx="14"/>
+  </g>
+  <g font-family="Inter,ui-sans-serif,system-ui,sans-serif" fill="#24211B">
+    <text x="142" y="343" font-size="18" font-weight="700">Seam representations</text>
+    <text x="142" y="374" font-size="14" fill="#655E52">LearnedSensoryBasis · Masonry-LM</text>
+
+    <text x="512" y="343" font-size="18" font-weight="700">Stacked capabilities</text>
+    <text x="512" y="374" font-size="14" fill="#655E52">DreamCoder macros · ring 0 Kres</text>
+
+    <text x="142" y="479" font-size="18" font-weight="700">Consolidation loops</text>
+    <text x="142" y="510" font-size="14" fill="#655E52">Wake/Sleep EWC · SEAL · LSM</text>
+
+    <text x="512" y="479" font-size="18" font-weight="700">Evolution candidates</text>
+    <text x="512" y="510" font-size="14" fill="#655E52">Adelic LCA Pareto · Rust self-mod</text>
+  </g>
+  <path d="M285 410V427 M655 410V427" stroke="#A77B2E" stroke-width="2.5"/>
+  <path d="M285 546V584H468 M655 546V584H468" stroke="#A77B2E" stroke-width="2.5" fill="none"/>
+  <rect x="220" y="590" width="496" height="82" rx="14" fill="#EAB74D"/>
+  <text x="468" y="624" text-anchor="middle" font-family="Inter,ui-sans-serif,system-ui,sans-serif" font-size="14" font-weight="700" fill="#24211B" letter-spacing="1.5">SUBMIT CANDIDATE + NONCE</text>
+  <text x="468" y="650" text-anchor="middle" font-family="Inter,ui-sans-serif,system-ui,sans-serif" font-size="14" fill="#24211B">Flat JSON request to separate pre-compiled binary.</text>
+
+  <path d="M870 630H927V460H965" fill="none" stroke="#A77B2E" stroke-width="3" marker-end="url(#arr)"/>
+  <text x="900" y="592" font-family="Inter,ui-sans-serif,system-ui,sans-serif" font-size="12" font-weight="700" fill="#856024" transform="rotate(-90 900 592)">NONCE JSON</text>
+
+  <rect x="970" y="178" width="350" height="540" rx="22" fill="#24211B"/>
+  <text x="1004" y="224" class="tag" fill="#F9DE94">IMMUTABLE TRUSTED KERNEL</text>
+  <text x="1004" y="264" class="label" fill="#FFFFFF">kernel_verifier binary</text>
+  <g font-family="Inter,ui-sans-serif,system-ui,sans-serif" fill="#FFF8E5" font-size="15.5">
+    <circle cx="1016" cy="318" r="5" fill="#EAB74D"/><text x="1036" y="324">Separate pre-compiled binary</text>
+    <circle cx="1016" cy="366" r="5" fill="#EAB74D"/><text x="1036" y="372">Nonce-auth flat JSON verdict</text>
+    <circle cx="1016" cy="414" r="5" fill="#EAB74D"/><text x="1036" y="420">#![forbid(unsafe_code)]</text>
+    <circle cx="1016" cy="462" r="5" fill="#EAB74D"/><text x="1036" y="468">Defer ≥ 90% threshold</text>
+    <circle cx="1016" cy="510" r="5" fill="#EAB74D"/><text x="1036" y="516">0 ban violations enforced</text>
+    <circle cx="1016" cy="558" r="5" fill="#EAB74D"/><text x="1036" y="564">Rotating holdout suites</text>
+    <circle cx="1016" cy="606" r="5" fill="#EAB74D"/><text x="1036" y="612">Red-team gate &amp; rollback</text>
+  </g>
+  <path d="M1004 646H1286" stroke="#856024" stroke-width="1.5"/>
+  <text x="1004" y="676" font-family="Inter,ui-sans-serif,system-ui,sans-serif" font-size="13" fill="#CFC5B4">Returns nonce-signed pass / reject verdict</text>
+  <text x="700" y="770" text-anchor="middle" font-family="Inter,ui-sans-serif,system-ui,sans-serif" font-size="16" font-weight="650" fill="#856024">The outer system proposes changes; the isolated kernel_verifier binary decides what is allowed to persist.</text>
+</svg>

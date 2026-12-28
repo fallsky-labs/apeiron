@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1344 756" width="1344" height="756" role="img" aria-label="Phialba — Radiant Solar Aureate Banner">
+  <title>Phialba — Radiant (03 Solar Aureate)</title>
+  <!-- 03 Solar Aureate Palette: #FFFFFF | #FFF8E5 | #F9DE94 | #E8B94F | #C68F1D -->
+  <rect width="1344" height="756" fill="#E8B94F"/>
+  <!-- Left Mark: Geometric Phi (outer rx=58, outer ry=46.5 -> centered rx=50.5, ry=39; stem protrudes 12.5px top & bottom) -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="butt">
+    <ellipse cx="383" cy="319.5" rx="50.5" ry="39" stroke-width="15"/>
+    <line x1="383" y1="260.5" x2="383" y2="378.5" stroke-width="15"/>
+  </g>
+  <!-- Pure White Uniform 8-Ray Radiant Star -->
+  <g transform="translate(383 461.5)" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="butt">
+    <line x1="0" y1="-32.5" x2="0" y2="32.5"/>
+    <line x1="-32.5" y1="0" x2="32.5" y2="0"/>
+    <line x1="-22.1" y1="-22.1" x2="22.1" y2="22.1"/>
+    <line x1="22.1" y1="-22.1" x2="-22.1" y2="22.1"/>
+  </g>
+  <!-- Light Gold Hairline Divider -->
+  <line x1="512" y1="260.5" x2="512" y2="494.5" stroke="#F9DE94" stroke-width="2"/>
+  <!-- Pure White Geometric Wordmark -->
+  <text x="582" y="424" fill="#FFFFFF" font-family="'Inter', 'SF Pro Display', 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif" font-size="132" font-weight="500" letter-spacing="-2">Phialba</text>
+</svg>

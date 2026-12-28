@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1500" viewBox="0 0 1600 1500" role="img" aria-labelledby="title desc">
+  <title id="title">Apeiron architecture</title>
+  <desc id="desc">A layered architecture showing environment backends, seam discovery and world models, AZR goal proposal with Contrast Governor, Wake Guided capability acquisition, Fractal LSM memory, meta-learning and evolution, governed by an isolated kernel_verifier binary.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#9B752F"/></marker>
+    <marker id="arrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#9C9487"/></marker>
+    <style>
+      .h1{font:700 46px Inter,ui-sans-serif,system-ui,sans-serif;fill:#24211B;letter-spacing:1px}
+      .sub{font:400 20px Inter,ui-sans-serif,system-ui,sans-serif;fill:#6B655B}
+      .label{font:700 21px Inter,ui-sans-serif,system-ui,sans-serif;fill:#24211B}
+      .body{font:400 15px Inter,ui-sans-serif,system-ui,sans-serif;fill:#5F594F}
+      .bodySm{font:400 14px Inter,ui-sans-serif,system-ui,sans-serif;fill:#5F594F}
+      .bodyMuted{font:400 13.5px Inter,ui-sans-serif,system-ui,sans-serif;fill:#756E62}
+      .small{font:600 13px Inter,ui-sans-serif,system-ui,sans-serif;fill:#856024;letter-spacing:1.6px}
+      .card{fill:#FFFFFF;stroke:#E3D8C4;stroke-width:2}
+      .goldCard{fill:#FFF8E5;stroke:#D6A126;stroke-width:2}
+      .darkCard{fill:#24211B;stroke:#24211B;stroke-width:2}
+      .arrow{fill:none;stroke:#9B752F;stroke-width:3;marker-end:url(#arrow)}
+      .dashed{fill:none;stroke:#9C9487;stroke-width:2.5;stroke-dasharray:8 8;marker-end:url(#arrowMuted)}
+    </style>
+  </defs>
+  <rect width="1600" height="1500" fill="#FFFDF8"/>
+  <path d="M0 0H1600V12H0Z" fill="#EAB74D"/>
+  <text x="88" y="94" class="h1">APEIRON / ARCHITECTURE</text>
+  <text x="90" y="132" class="sub">Closed-loop open-ended learning architecture governed by an isolated kernel_verifier binary.</text>
+
+  <!-- environment -->
+  <rect x="90" y="178" width="1110" height="104" rx="18" class="darkCard"/>
+  <text x="126" y="220" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" letter-spacing="2" fill="#F9DE94">INPUT / INTERACTION BOUNDARY</text>
+  <text x="126" y="252" font-family="Inter,system-ui,sans-serif" font-size="24" font-weight="650" fill="#FFFFFF">Environments</text>
+  <text x="490" y="244" font-family="Inter,system-ui,sans-serif" font-size="17" fill="#FFF8E5">Kres  ·  Blood  ·  Python  ·  Physics  ·  Simulated</text>
+  <path d="M645 282V322" class="arrow"/>
+
+  <!-- discovery row -->
+  <rect x="90" y="328" width="344" height="188" rx="16" class="goldCard"/>
+  <text x="116" y="366" class="small">01 / DISCOVER</text>
+  <text x="116" y="403" class="label">Structure discovery</text>
+  <text x="116" y="438" class="bodySm">Overlap seams · collision margins</text>
+  <text x="116" y="464" class="bodySm">LearnedSensoryBasis</text>
+  <text x="116" y="490" class="bodySm">Masonry-LM</text>
+
+  <rect x="473" y="328" width="344" height="188" rx="16" class="card"/>
+  <text x="499" y="366" class="small">02 / PREDICT</text>
+  <text x="499" y="403" class="label">World-model engine</text>
+  <text x="499" y="438" class="bodySm">BilinearJacobian IDM</text>
+  <text x="499" y="464" class="bodySm">Kalman filter · surrogate energy</text>
+  <text x="499" y="490" class="bodySm">Predictive uncertainty</text>
+
+  <rect x="856" y="328" width="344" height="188" rx="16" class="card"/>
+  <text x="882" y="366" class="small">03 / GOAL &amp; PROPOSE</text>
+  <text x="882" y="403" class="label">Goal &amp; propose engine</text>
+  <text x="882" y="438" class="bodySm">AZR 3-mode self-play</text>
+  <text x="882" y="464" class="bodySm">Contrast Governor (U_g / Σ_g)</text>
+  <text x="882" y="490" class="bodySm">Popoviciu zoom-lens</text>
+
+  <path d="M434 422H468" class="arrow"/>
+  <path d="M817 422H851" class="arrow"/>
+  <path d="M1028 516V563H645V590" class="arrow"/>
+  <path d="M262 516V548H645V590" class="dashed"/>
+  <path d="M645 516V590" class="arrow"/>
+
+  <!-- capability acquisition -->
+  <rect x="90" y="596" width="1110" height="190" rx="18" class="goldCard"/>
+  <text x="126" y="638" class="small">04 / ACQUIRE</text>
+  <text x="126" y="676" class="label">Capability acquisition &amp; compilation</text>
+  <g>
+    <rect x="126" y="700" width="242" height="60" rx="10" fill="#FFFFFF" stroke="#E3D8C4"/>
+    <text x="247" y="726" text-anchor="middle" class="bodySm" font-weight="600">Wake Guided →</text>
+    <text x="247" y="746" text-anchor="middle" class="bodySm">Tick-0 Knowing</text>
+
+    <rect x="384" y="700" width="242" height="60" rx="10" fill="#FFFFFF" stroke="#E3D8C4"/>
+    <text x="505" y="726" text-anchor="middle" class="bodySm" font-weight="600">4-signal Homeostat</text>
+    <text x="505" y="746" text-anchor="middle" class="bodyMuted">Resource &amp; pace control</text>
+
+    <rect x="642" y="700" width="242" height="60" rx="10" fill="#FFFFFF" stroke="#E3D8C4"/>
+    <text x="763" y="726" text-anchor="middle" class="bodySm" font-weight="600">DreamCoder stacking</text>
+    <text x="763" y="746" text-anchor="middle" class="bodyMuted">Reusable macro library</text>
+
+    <rect x="900" y="700" width="264" height="60" rx="10" fill="#FFFFFF" stroke="#E3D8C4"/>
+    <text x="1032" y="726" text-anchor="middle" class="bodySm" font-weight="600">Kres · Blood · Python</text>
+    <text x="1032" y="746" text-anchor="middle" class="bodyMuted">Physics execution backends</text>
+  </g>
+  <path d="M645 786V826" class="arrow"/>
+
+  <!-- capability library -->
+  <rect x="90" y="832" width="1110" height="168" rx="18" class="card"/>
+  <text x="126" y="874" class="small">05 / LIBRARY &amp; MEMORY</text>
+  <text x="126" y="914" class="label">Seam-native library &amp; Fractal LSM Compactor</text>
+  <text x="126" y="948" class="body">Seam-native contracts  ·  MDL acquisition leverage  ·  Fractal LSM Compactor (L0 → L1 → L2)</text>
+  <g font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="600" fill="#856024">
+    <text x="126" y="982">L0 Hot Trace</text>
+    <text x="306" y="982">L1 Consolidated</text>
+    <text x="506" y="982">L2 Archival</text>
+    <text x="676" y="982">Seam Contracts</text>
+    <text x="876" y="982">MDL Leverage</text>
+  </g>
+
+  <!-- outer loops -->
+  <path d="M645 1000V1036H355V1066" class="arrow"/>
+  <path d="M645 1000V1036H935V1066" class="arrow"/>
+  <rect x="90" y="1072" width="530" height="190" rx="16" class="card"/>
+  <text x="124" y="1112" class="small">L2 / META-LEARNING</text>
+  <text x="124" y="1152" class="label">Meta-learning &amp; consolidation</text>
+  <text x="124" y="1187" class="body">Wake/Sleep EWC  ·  SEAL ReSTEM</text>
+  <text x="124" y="1215" class="body">Fresh-from-base LoRA reset  ·  Gen-1 retention</text>
+  <text x="124" y="1241" class="bodyMuted">Preserves prior skills across learning generations</text>
+
+  <rect x="670" y="1072" width="530" height="190" rx="16" class="goldCard"/>
+  <text x="704" y="1112" class="small">L4 / EVOLUTION</text>
+  <text x="704" y="1152" class="label">Self-extension &amp; evolution</text>
+  <text x="704" y="1187" class="body">Adelic LCA Pareto Archive  ·  Hill N_eff diversity</text>
+  <text x="704" y="1215" class="body">Sandboxed Rust self-mod</text>
+  <text x="704" y="1241" class="bodyMuted">Stepping-stone search with isolated validation</text>
+
+  <path d="M355 1262V1292H645V1320" class="arrow"/>
+  <path d="M935 1262V1292H645" class="arrow"/>
+  <rect x="90" y="1326" width="1110" height="92" rx="16" fill="#C68F1D"/>
+  <text x="645" y="1365" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="25" font-weight="750" fill="#FFFFFF">EXPANDING CAPABILITY FRONTIER</text>
+  <text x="645" y="1394" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="15" fill="#FFF8E5">New seams  ·  Stacked macros  ·  Higher MDL leverage</text>
+
+  <!-- frontier feedback loop -->
+  <path d="M90 1372H54V422H90" class="dashed"/>
+
+  <!-- kernel side rail -->
+  <rect x="1240" y="178" width="270" height="1240" rx="18" fill="#24211B"/>
+  <text x="1268" y="220" font-family="Inter,system-ui,sans-serif" font-size="13" font-weight="700" letter-spacing="1.6" fill="#F9DE94">CROSS-CUTTING TRUST</text>
+  <text x="1268" y="268" font-family="Inter,system-ui,sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">Immutable</text>
+  <text x="1268" y="296" font-family="Inter,system-ui,sans-serif" font-size="22" font-weight="700" fill="#FFFFFF">trusted kernel</text>
+  <path d="M1268 322H1482" stroke="#856024" stroke-width="2"/>
+  <g font-family="Inter,system-ui,sans-serif" fill="#FFF8E5" font-size="14">
+    <circle cx="1278" cy="368" r="5" fill="#EAB74D"/>
+    <text x="1294" y="373">Separate kernel_verifier</text>
+    <text x="1294" y="393" font-size="12.5" fill="#CFC5B4">pre-compiled binary</text>
+
+    <circle cx="1278" cy="436" r="5" fill="#EAB74D"/>
+    <text x="1294" y="441">Nonce-signed verdicts</text>
+
+    <circle cx="1278" cy="496" r="5" fill="#EAB74D"/>
+    <text x="1294" y="501" font-size="13.5">#![forbid(unsafe_code)]</text>
+
+    <circle cx="1278" cy="556" r="5" fill="#EAB74D"/>
+    <text x="1294" y="561">Defer ≥ 90%</text>
+
+    <circle cx="1278" cy="616" r="5" fill="#EAB74D"/>
+    <text x="1294" y="621">0 ban violations</text>
+
+    <circle cx="1278" cy="676" r="5" fill="#EAB74D"/>
+    <text x="1294" y="681">Rotating holdouts</text>
+
+    <circle cx="1278" cy="736" r="5" fill="#EAB74D"/>
+    <text x="1294" y="741">Red-team gate</text>
+  </g>
+  <path d="M1268 784H1482" stroke="#856024" stroke-width="2"/>
+  <text x="1268" y="828" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" fill="#F9DE94">RULE</text>
+  <text x="1268" y="862" font-family="Inter,system-ui,sans-serif" font-size="15" fill="#FFFFFF">The outer system may</text>
+  <text x="1268" y="887" font-family="Inter,system-ui,sans-serif" font-size="15" fill="#FFFFFF">propose changes, but</text>
+  <text x="1268" y="912" font-family="Inter,system-ui,sans-serif" font-size="15" fill="#FFFFFF">cannot rewrite or bypass</text>
+  <text x="1268" y="937" font-family="Inter,system-ui,sans-serif" font-size="15" fill="#FFFFFF">the trusted kernel.</text>
+  <rect x="1266" y="1000" width="218" height="104" rx="10" fill="#3A3429" stroke="#856024"/>
+  <text x="1282" y="1032" font-family="Inter,system-ui,sans-serif" font-size="13" font-weight="700" fill="#F9DE94">PROMOTION GATE</text>
+  <text x="1282" y="1060" font-family="Inter,system-ui,sans-serif" font-size="13" fill="#FFFFFF">Defer ≥ 90% · 0 violations</text>
+  <text x="1282" y="1084" font-family="Inter,system-ui,sans-serif" font-size="13" fill="#CFC5B4">Holdouts &amp; red-team pass</text>
+  <text x="1268" y="1156" font-family="Inter,system-ui,sans-serif" font-size="13" fill="#CFC5B4">Governance applies across</text>
+  <text x="1268" y="1180" font-family="Inter,system-ui,sans-serif" font-size="13" fill="#CFC5B4">discovery, acquisition,</text>
+  <text x="1268" y="1204" font-family="Inter,system-ui,sans-serif" font-size="13" fill="#CFC5B4">memory and evolution.</text>
+  <path d="M1200 370H1230 M1200 680H1230 M1200 1160H1230" stroke="#9C9487" stroke-width="2.5" stroke-dasharray="5 5"/>
+</svg>

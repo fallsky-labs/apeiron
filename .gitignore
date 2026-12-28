@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+*.swp
+*.swo
+.DS_Store
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+*.zip
+*.pt
+*.pth
+*.safetensors
+results/
+
+docs/papers/

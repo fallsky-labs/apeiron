@@ -1,0 +1,4 @@
+{"run_id":1798194430,"decision":"INITIAL_BASELINE","composite_score":90.7046,"arm_v4":98.33,"hand_v4":98.33,"bb_b3":66.67,"bb_b4":73.33,"bb_b4_calls":39.09,"bb_defer":100.00,"wall2_edge_f1":100.00}
+{"run_id":1798195707,"decision":"ACCEPT_NEW_BEST","composite_score":97.9759,"arm_v4":98.33,"hand_v4":98.33,"bb_b3":82.22,"bb_b4":91.11,"bb_b4_calls":24.58,"bb_defer":100.00,"wall2_edge_f1":100.00}
+{"run_id":1798226074,"decision":"ACCEPT_NEW_BEST","composite_score":98.7806,"arm_v4":98.33,"hand_v4":98.33,"bb_b3":86.67,"bb_b4":88.89,"bb_b4_calls":15.93,"bb_defer":100.00,"wall2_edge_f1":100.00}
+{"run_id":1798311612,"decision":"REJECT_REGRESSION","composite_score":98.3667,"arm_v4":98.33,"hand_v4":98.33,"bb_b3":86.67,"bb_b4":88.89,"bb_b4_calls":25.87,"bb_defer":100.00,"wall2_edge_f1":100.00}

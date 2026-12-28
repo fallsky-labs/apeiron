@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="520" viewBox="0 0 1600 520" role="img" aria-labelledby="title desc">
+<title id="title">Apeiron — Open-ended learning architecture</title>
+<desc id="desc">Minimal flat gold-and-white GitHub banner using the exact geometric glyph from the supplied Phialba reference, with a tracked Apeiron wordmark.</desc>
+<rect width="1600" height="520" fill="#EAB74D"/>
+<g transform="translate(155 92)"><path d="M 138,36.5 A 138,129.5 0 1 1 138,295.5 A 138,129.5 0 1 1 138,36.5 Z M 138,68.5 A 100.5,97.5 0 1 0 138,263.5 A 100.5,97.5 0 1 0 138,68.5 Z" fill="#FFFFFF" fill-rule="evenodd"/><rect x="119" y="0" width="38" height="332" fill="#FFFFFF"/><rect x="240" y="39" width="36" height="255" fill="#FFFFFF"/></g>
+<text x="570" y="273" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="86" font-weight="300" letter-spacing="19">APEIRON</text>
+<text x="575" y="337" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" letter-spacing="5">OPEN-ENDED LEARNING ARCHITECTURE</text>
+</svg>

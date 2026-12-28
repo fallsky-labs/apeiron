@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Phialba — Radiant Solar Aureate Icon">
+  <title>Phialba — Radiant (03 Solar Aureate)</title>
+  <!-- 03 Solar Aureate Palette: #FFFFFF | #FFF8E5 | #F9DE94 | #E8B94F | #C68F1D -->
+  <rect width="512" height="512" fill="#E8B94F"/>
+  <!-- Pure White Geometric Phi (outer rx=66, outer ry=53 -> centered rx=57.5, ry=44.5; stem protrudes 14px top & bottom) -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="butt">
+    <ellipse cx="256" cy="190" rx="57.5" ry="44.5" stroke-width="17"/>
+    <line x1="256" y1="123" x2="256" y2="257" stroke-width="17"/>
+  </g>
+  <!-- Pure White Uniform 8-Ray Radiant Star (exact match to PNG & banner) -->
+  <g transform="translate(256 352)" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="butt">
+    <line x1="0" y1="-37" x2="0" y2="37"/>
+    <line x1="-37" y1="0" x2="37" y2="0"/>
+    <line x1="-25.1" y1="-25.1" x2="25.1" y2="25.1"/>
+    <line x1="25.1" y1="-25.1" x2="-25.1" y2="25.1"/>
+  </g>
+</svg>
