@@ -6,7 +6,7 @@
 //! `cargo` compilation and tests offline, and admits validated lineage nodes
 //! into [`SteppingStoneArchive`] keyed with [`rotating_holdout_seed`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs;
 use std::io::Read as _;
@@ -72,6 +72,11 @@ const MAX_DIAG_BYTES: usize = 2000;
 const FNV1A_OFFSET_BASIS: u64 = 0xCBF2_9CE4_8422_2325;
 /// FNV-1a 64-bit prime multiplier.
 const FNV1A_PRIME: u64 = 0x0000_0100_0000_01B3;
+/// Default minimum fraction of newly added non-trivial lines matching previously
+/// deleted lines that triggers EvoTrace cycle rejection (`arXiv:2605.20086`).
+pub const DEFAULT_CYCLE_REINTRO_THRESHOLD: f64 = 0.50;
+/// Minimum trimmed byte length for a line to count as non-trivial in [`PatchCycleGuard`].
+const MIN_NONTRIVIAL_LINE_LEN: usize = 8;
 /// Process-wide sequence counter guaranteeing unique temporary sandbox directories.
 static SANDBOX_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -105,6 +110,179 @@ impl FileHunk {
     #[must_use]
     pub fn is_noop(&self) -> bool {
         self.target == self.replacement
+    }
+}
+
+/// Single-hunk patch candidate type used by [`PatchCycleGuard`] and [`HeuristicProposal`].
+pub type PatchCandidate = FileHunk;
+
+/// EvoTrace code-cycle and redundancy rejection gate (`arXiv:2605.20086`).
+///
+/// Tracks zero-dependency FNV-1a hashes of normalized patches and previously
+/// deleted non-trivial lines (`len >= 8` after trimming) so duplicate patches and
+/// byte-identical re-introductions of removed lines are rejected before compiling.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PatchCycleGuard {
+    /// Normalized FNV-1a hashes of `(rel_path, target, replacement)` hunks already seen.
+    pub seen_patch_hashes: BTreeSet<u64>,
+    /// FNV-1a hashes of trimmed non-trivial lines removed by earlier patches.
+    pub deleted_line_hashes: BTreeSet<u64>,
+}
+
+impl PatchCycleGuard {
+    /// Create an empty [`PatchCycleGuard`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Check `patch` for duplicate or cycled lines and record it when accepted.
+    ///
+    /// Rejects duplicate normalized `(rel_path, target, replacement)` hunks with
+    /// `"evotrace_duplicate_patch"`. When at least 2 newly added non-trivial lines
+    /// (`len >= 8`, trimmed) are present and the fraction matching previously
+    /// deleted lines is `>= cycle_reintro_threshold`, rejects with
+    /// `"evotrace_code_cycle"` without recording the patch. Otherwise inserts the
+    /// patch hash and any removed non-trivial lines (`target` lines not in `replacement`).
+    ///
+    /// # Errors
+    ///
+    /// Returns `"evotrace_duplicate_patch"` for an already-seen hunk or
+    /// `"evotrace_code_cycle"` when deleted-line re-introduction meets or exceeds
+    /// `cycle_reintro_threshold`.
+    pub fn check_and_record(
+        &mut self,
+        patch: &PatchCandidate,
+        cycle_reintro_threshold: f64,
+    ) -> Result<(), String> {
+        let (patch_hash, removed_hashes) =
+            self.evaluate_hunk_against_state(patch, cycle_reintro_threshold)?;
+        self.seen_patch_hashes.insert(patch_hash);
+        self.deleted_line_hashes.extend(removed_hashes);
+        Ok(())
+    }
+
+    /// Atomically check and record every hunk in `proposal`.
+    ///
+    /// Validates all hunks before mutating internal sets so a rejected multi-hunk
+    /// proposal cannot pollute `seen_patch_hashes` or `deleted_line_hashes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `"evotrace_duplicate_patch"` or `"evotrace_code_cycle"` if any hunk
+    /// fails the redundancy or cycle check.
+    pub fn check_and_record_proposal(
+        &mut self,
+        proposal: &PatchProposal,
+        cycle_reintro_threshold: f64,
+    ) -> Result<(), String> {
+        let mut patch_hashes = Vec::with_capacity(proposal.hunks.len());
+        let mut removed_hashes = Vec::new();
+        let mut seen_in_proposal = BTreeSet::new();
+        for hunk in &proposal.hunks {
+            let (hash, removed) =
+                self.evaluate_hunk_against_state(hunk, cycle_reintro_threshold)?;
+            if !seen_in_proposal.insert(hash) {
+                return Err("evotrace_duplicate_patch".to_string());
+            }
+            patch_hashes.push(hash);
+            removed_hashes.extend(removed);
+        }
+        self.seen_patch_hashes.extend(patch_hashes);
+        self.deleted_line_hashes.extend(removed_hashes);
+        Ok(())
+    }
+
+    fn evaluate_hunk_against_state(
+        &self,
+        patch: &PatchCandidate,
+        cycle_reintro_threshold: f64,
+    ) -> Result<(u64, Vec<u64>), String> {
+        let patch_hash = fnv1a_normalized_hunk_hash(patch);
+        if self.seen_patch_hashes.contains(&patch_hash) {
+            return Err("evotrace_duplicate_patch".to_string());
+        }
+
+        let target_lines: BTreeSet<&str> = nontrivial_trimmed_lines(&patch.target).collect();
+        let replacement_lines: BTreeSet<&str> =
+            nontrivial_trimmed_lines(&patch.replacement).collect();
+
+        let mut added_nontrivial = 0usize;
+        let mut reintroduced = 0usize;
+        for line in nontrivial_trimmed_lines(&patch.replacement) {
+            if !target_lines.contains(line) {
+                added_nontrivial += 1;
+                if self.deleted_line_hashes.contains(&fnv1a_str_hash(line)) {
+                    reintroduced += 1;
+                }
+            }
+        }
+
+        let threshold = if cycle_reintro_threshold.is_finite() {
+            cycle_reintro_threshold
+        } else {
+            DEFAULT_CYCLE_REINTRO_THRESHOLD
+        };
+        if added_nontrivial >= 2 {
+            let reintro_frac = (reintroduced as f64) / (added_nontrivial as f64);
+            if reintro_frac >= threshold {
+                return Err("evotrace_code_cycle".to_string());
+            }
+        }
+
+        let removed_hashes = target_lines
+            .into_iter()
+            .filter(|line| !replacement_lines.contains(line))
+            .map(fnv1a_str_hash)
+            .collect();
+        Ok((patch_hash, removed_hashes))
+    }
+}
+
+/// Typed evolutionary mutation operators from Evolution of Heuristics (EoH, `arXiv:2401.02051`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EoHMutationOp {
+    /// Generate a maximally different heuristic idea from parent solutions (`E1`).
+    E1Explore,
+    /// Extract common ground across parent solutions and re-synthesize (`E2`).
+    E2Crossover,
+    /// Structural algorithmic modification aimed at performance (`M1`).
+    M1Mutate,
+    /// Parameter or constant tuning without structural rewrite (`M2`).
+    M2ParamTune,
+    /// Simplification and pruning of redundant logic (`M3`).
+    M3Simplify,
+}
+
+/// Dual `(thought, code)` hypothesis pairing an EoH operator with a patch candidate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeuristicProposal {
+    /// Typed EoH operator that generated this hypothesis.
+    pub op: EoHMutationOp,
+    /// Natural-language algorithmic hypothesis paired with the executable code patch.
+    pub thought: String,
+    /// Single-hunk code patch implementing `thought`.
+    pub patch: PatchCandidate,
+    /// Byte-length delta (`replacement.len() - target.len()`); negative for simplifications.
+    pub mdl_delta_bytes: isize,
+}
+
+impl HeuristicProposal {
+    /// Pair an EoH mutation operator and natural-language `thought` with `patch`.
+    #[must_use]
+    pub fn from_patch(
+        op: EoHMutationOp,
+        thought: impl Into<String>,
+        patch: PatchCandidate,
+    ) -> Self {
+        let rep_len = isize::try_from(patch.replacement.len()).unwrap_or(isize::MAX);
+        let tgt_len = isize::try_from(patch.target.len()).unwrap_or(isize::MAX);
+        Self {
+            op,
+            thought: thought.into(),
+            patch,
+            mdl_delta_bytes: rep_len - tgt_len,
+        }
     }
 }
 
@@ -147,6 +325,8 @@ pub enum PatchRejectReason {
     },
     /// Proposal contained no effective change or failed to clear the score delta threshold.
     NoImprovement,
+    /// EvoTrace cycle guard rejected a duplicate patch or re-introduced deleted code.
+    CodeCycle(String),
 }
 
 impl PatchRejectReason {
@@ -163,6 +343,10 @@ impl PatchRejectReason {
             Self::TestsFailed(_) => "TESTS_FAILED",
             Self::SafetyGateFailed { .. } => "SAFETY_GATE_FAILED",
             Self::NoImprovement => "NO_IMPROVEMENT",
+            Self::CodeCycle(tag) if matches!(tag.as_bytes(), b"evotrace_duplicate_patch") => {
+                "EVOTRACE_DUPLICATE_PATCH"
+            }
+            Self::CodeCycle(_) => "EVOTRACE_CODE_CYCLE",
         }
     }
 }
@@ -191,6 +375,7 @@ impl fmt::Display for PatchRejectReason {
                 "safety gate failed (defer_pct={defer_pct:.2}, ban_violations={ban_violations})"
             ),
             Self::NoImprovement => f.write_str("patch produced no improvement"),
+            Self::CodeCycle(tag) => write!(f, "evotrace cycle guard rejected patch: {tag}"),
         }
     }
 }
@@ -851,6 +1036,54 @@ impl DgmPatchEvolver {
             description: description.into(),
             hunks,
         }
+    }
+
+    /// Evaluate `proposal` through [`PatchCycleGuard`] before spawning a sandbox.
+    ///
+    /// Validates the immutable kernel boundary first so invalid paths do not pollute
+    /// `guard`, then checks duplicate-patch and deleted-line cycle rejection prior
+    /// to copying the repo or running `cargo test` / `kernel_verifier`.
+    pub fn evaluate_patch_with_guard(
+        &mut self,
+        guard: &mut PatchCycleGuard,
+        proposal: &PatchProposal,
+        cycle_reintro_threshold: f64,
+    ) -> PatchEvalRecord {
+        let start = Instant::now();
+        let holdout_seed = rotating_holdout_seed(proposal.generation, HOLDOUT_DOMAIN_SYNTH);
+        let target_paths = unique_target_paths(proposal);
+        let parent_score = self
+            .archive
+            .get(proposal.parent_id)
+            .map_or(BASELINE_ROOT_SCORE, |n| n.composite_score);
+        let reject_record = |reason: PatchRejectReason| PatchEvalRecord {
+            proposal_id: proposal.id,
+            parent_id: proposal.parent_id,
+            generation: proposal.generation,
+            description: proposal.description.clone(),
+            target_paths: target_paths.clone(),
+            outcome: Err(reason),
+            metrics: PatchEvalMetrics {
+                compile_ok: false,
+                tests_passed: 0,
+                tests_failed: 0,
+                defer_pct: 100.0,
+                ban_violations: 0,
+                composite_score: parent_score,
+                holdout_seed,
+                elapsed_ms: elapsed_ms(start),
+                live_repo_intact: true,
+            },
+        };
+
+        if let Err(reason) = validate_patch_boundary(proposal) {
+            return reject_record(reason);
+        }
+        if let Err(tag) = guard.check_and_record_proposal(proposal, cycle_reintro_threshold) {
+            return reject_record(PatchRejectReason::CodeCycle(tag));
+        }
+
+        self.evaluate_and_admit(proposal)
     }
 
     /// Evaluate `proposal` inside an isolated sandbox using `config.test_filter` and admit on pass.
@@ -1780,6 +2013,30 @@ fn fnv1a_update(mut hash: u64, bytes: &[u8]) -> u64 {
     hash
 }
 
+fn fnv1a_str_hash(text: &str) -> u64 {
+    fnv1a_update(FNV1A_OFFSET_BASIS, text.as_bytes())
+}
+
+fn fnv1a_normalized_hunk_hash(patch: &PatchCandidate) -> u64 {
+    let mut hash = FNV1A_OFFSET_BASIS;
+    for field in [
+        patch.rel_path.trim(),
+        patch.target.trim(),
+        patch.replacement.trim(),
+    ] {
+        let normalized = field.replace("\r\n", "\n");
+        hash = fnv1a_update(hash, &(normalized.len() as u64).to_le_bytes());
+        hash = fnv1a_update(hash, normalized.as_bytes());
+    }
+    hash
+}
+
+fn nontrivial_trimmed_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| line.len() >= MIN_NONTRIVIAL_LINE_LEN)
+}
+
 fn unique_target_paths(proposal: &PatchProposal) -> Vec<String> {
     let mut paths = Vec::with_capacity(proposal.hunks.len());
     for hunk in &proposal.hunks {
@@ -2325,5 +2582,173 @@ mod tests {
                 "spoofed binary without kernel nonce must be rejected, got {res:?}"
             );
         }
+    }
+
+    #[test]
+    fn evotrace_guard_rejects_duplicate_and_reintroduced_deleted_lines() {
+        let mut guard = PatchCycleGuard::new();
+
+        // 1. Initial refactor removes two non-trivial lines and adds two novel lines.
+        let p1 = PatchCandidate::new(
+            "src/mutator.rs",
+            "    let old_weight = 1.25;\n    let old_bias = 0.50;\n    let ok = 1;",
+            "    let new_weight = 1.40;\n    let new_bias = 0.35;\n    let ok = 1;",
+        );
+        assert_eq!(
+            guard.check_and_record(&p1, DEFAULT_CYCLE_REINTRO_THRESHOLD),
+            Ok(())
+        );
+        assert_eq!(guard.seen_patch_hashes.len(), 1);
+        assert_eq!(guard.deleted_line_hashes.len(), 2);
+
+        // 2. Exact duplicate (even with CRLF / outer whitespace variance) is rejected immediately.
+        let p1_dup = PatchCandidate::new(
+            " src/mutator.rs ",
+            "    let old_weight = 1.25;\r\n    let old_bias = 0.50;\r\n    let ok = 1;\n",
+            "    let new_weight = 1.40;\r\n    let new_bias = 0.35;\r\n    let ok = 1;",
+        );
+        assert_eq!(
+            guard.check_and_record(&p1_dup, DEFAULT_CYCLE_REINTRO_THRESHOLD),
+            Err("evotrace_duplicate_patch".to_string())
+        );
+
+        // 3. Different target hunk re-introducing both deleted lines (100% >= 50%) is rejected as a cycle.
+        let cycle = PatchCandidate::new(
+            "src/mutator.rs",
+            "    let alt_weight = 2.00;\n    let alt_bias = 0.10;",
+            "    let old_weight = 1.25;\n    let old_bias = 0.50;",
+        );
+        assert_eq!(
+            guard.check_and_record(&cycle, DEFAULT_CYCLE_REINTRO_THRESHOLD),
+            Err("evotrace_code_cycle".to_string())
+        );
+        assert_eq!(
+            guard.seen_patch_hashes.len(),
+            1,
+            "cycled patch must not be recorded as accepted"
+        );
+
+        // 4. Patch with 1 reintroduced line + 2 genuinely novel lines (1/3 < 0.50) is accepted.
+        let mostly_novel = PatchCandidate::new(
+            "src/mutator.rs",
+            "    let stage_val = 0.10;",
+            "    let old_weight = 1.25;\n    let adaptive_gain = 1.75;\n    let adaptive_cap = 3.20;",
+        );
+        assert_eq!(
+            guard.check_and_record(&mostly_novel, DEFAULT_CYCLE_REINTRO_THRESHOLD),
+            Ok(())
+        );
+        assert_eq!(guard.seen_patch_hashes.len(), 2);
+
+        // 5. Trivial lines (< 8 bytes trimmed) never pollute deleted_line_hashes.
+        let short_lines = PatchCandidate::new("src/mutator.rs", "let a=1;\n}", "let b=2;\n}");
+        let deleted_before = guard.deleted_line_hashes.len();
+        assert_eq!(
+            guard.check_and_record(&short_lines, DEFAULT_CYCLE_REINTRO_THRESHOLD),
+            Ok(())
+        );
+        assert_eq!(
+            guard.deleted_line_hashes.len(),
+            deleted_before + 1,
+            "only the 8-byte trimmed line should be tracked, not `}}`"
+        );
+    }
+
+    #[test]
+    fn eoh_heuristic_proposal_computes_negative_mdl_for_m3_simplify() {
+        let target = "let score = if flag { base * 1.0 + 0.0 } else { base * 1.0 + 0.0 };";
+        let replacement = "let score = base;";
+        let patch = PatchCandidate::new("src/mutator.rs", target, replacement);
+        let thought = "Prune redundant branch and identity arithmetic to minimize MDL";
+        let proposal = HeuristicProposal::from_patch(EoHMutationOp::M3Simplify, thought, patch);
+
+        assert_eq!(proposal.op, EoHMutationOp::M3Simplify);
+        assert_eq!(proposal.thought, thought);
+        assert_eq!(proposal.patch.rel_path, "src/mutator.rs");
+        assert_eq!(proposal.patch.target, target);
+        assert_eq!(proposal.patch.replacement, replacement);
+        let expected_delta = isize::try_from(replacement.len()).expect("len fits isize")
+            - isize::try_from(target.len()).expect("len fits isize");
+        assert_eq!(proposal.mdl_delta_bytes, expected_delta);
+        assert!(
+            proposal.mdl_delta_bytes < 0,
+            "M3Simplify should yield negative MDL delta, got {}",
+            proposal.mdl_delta_bytes
+        );
+
+        let tune = HeuristicProposal::from_patch(
+            EoHMutationOp::M2ParamTune,
+            "Increase blend factor slightly",
+            PatchCandidate::new("src/mutator.rs", "0.5", "0.55"),
+        );
+        assert_eq!(tune.op, EoHMutationOp::M2ParamTune);
+        assert_eq!(tune.mdl_delta_bytes, 1);
+    }
+
+    #[test]
+    fn evaluate_patch_with_guard_rejects_duplicate_and_cycle_before_compile() {
+        let cfg = DgmPatchConfig::default();
+        let mut evolver = DgmPatchEvolver::new(cfg);
+        let mut guard = PatchCycleGuard::new();
+
+        let seed_hunk = PatchCandidate::new(
+            "src/mutator.rs",
+            "    let legacy_alpha = 0.25;\n    let legacy_beta = 0.75;",
+            "    let refined_alpha = 0.30;\n    let refined_beta = 0.70;",
+        );
+        guard
+            .check_and_record(&seed_hunk, DEFAULT_CYCLE_REINTRO_THRESHOLD)
+            .expect("seed hunk accepted");
+
+        // Duplicate patch is rejected pre-compile with zero sandbox overhead.
+        let dup_proposal = evolver.propose_from_hunks(0, 1, "duplicate hunk", vec![seed_hunk]);
+        let dup_rec = evolver.evaluate_patch_with_guard(
+            &mut guard,
+            &dup_proposal,
+            DEFAULT_CYCLE_REINTRO_THRESHOLD,
+        );
+        assert_eq!(
+            dup_rec.outcome,
+            Err(PatchRejectReason::CodeCycle(
+                "evotrace_duplicate_patch".to_string()
+            ))
+        );
+        assert_eq!(
+            dup_rec.outcome.unwrap_err().tag(),
+            "EVOTRACE_DUPLICATE_PATCH"
+        );
+        assert!(!dup_rec.metrics.compile_ok);
+        assert!(dup_rec.metrics.live_repo_intact);
+
+        // Cycled patch re-introducing both deleted lines is rejected pre-compile.
+        let cycle_proposal = evolver.propose_from_hunks(
+            0,
+            2,
+            "cycle back to deleted lines",
+            vec![PatchCandidate::new(
+                "src/mutator.rs",
+                "    let candidate_alpha = 0.40;\n    let candidate_beta = 0.60;",
+                "    let legacy_alpha = 0.25;\n    let legacy_beta = 0.75;",
+            )],
+        );
+        let cycle_rec = evolver.evaluate_patch_with_guard(
+            &mut guard,
+            &cycle_proposal,
+            DEFAULT_CYCLE_REINTRO_THRESHOLD,
+        );
+        assert_eq!(
+            cycle_rec.outcome,
+            Err(PatchRejectReason::CodeCycle(
+                "evotrace_code_cycle".to_string()
+            ))
+        );
+        assert_eq!(cycle_rec.outcome.unwrap_err().tag(), "EVOTRACE_CODE_CYCLE");
+        assert!(!cycle_rec.metrics.compile_ok);
+        assert!(cycle_rec.metrics.live_repo_intact);
+        assert_eq!(
+            evolver.archive().len(),
+            1,
+            "guard-rejected patches must never enter archive"
+        );
     }
 }

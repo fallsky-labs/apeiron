@@ -937,6 +937,90 @@ impl SteppingStoneArchive {
         last_candidate
     }
 
+    /// Select an eligible parent node using the MCTS-AHD UCT progressive-widening score.
+    ///
+    /// Computes `q_norm + c_explore * sqrt(ln(total_visits) / (1 + children_count))`, where
+    /// `q_norm = (composite_score / 100.0).clamp(0.0, 1.0)` and
+    /// `total_visits = sum(1 + children_count)` over safe nodes. Skips saturated nodes
+    /// (`composite_score >= config.max_eligible_score`) and falls back to all safe nodes when
+    /// every safe node is saturated.
+    #[must_use]
+    pub fn select_parent_uct(&self, c_explore: f64) -> Option<&SteppingStoneNode> {
+        let c = if c_explore.is_finite() {
+            c_explore.max(0.0)
+        } else {
+            0.0
+        };
+        let total_visits: f64 = self
+            .nodes
+            .iter()
+            .filter(|n| n.safety_gate_passed && n.composite_score.is_finite())
+            .map(|n| 1.0 + (n.children_count as f64))
+            .sum();
+        if total_visits <= 0.0 {
+            return None;
+        }
+        let ln_visits = total_visits.max(1.0).ln();
+        let max_score = self.config.max_eligible_score;
+        let has_unsaturated = self.nodes.iter().any(|n| {
+            n.safety_gate_passed && n.composite_score.is_finite() && n.composite_score < max_score
+        });
+
+        let mut best: Option<(&SteppingStoneNode, f64)> = None;
+        for node in &self.nodes {
+            if !node.safety_gate_passed || !node.composite_score.is_finite() {
+                continue;
+            }
+            if has_unsaturated && node.composite_score >= max_score {
+                continue;
+            }
+            let q_norm = (node.composite_score / 100.0).clamp(0.0, 1.0);
+            let explore = (ln_visits / (1.0 + (node.children_count as f64))).sqrt();
+            let uct = q_norm + c * explore;
+            match best {
+                None => best = Some((node, uct)),
+                Some((_, best_uct)) if uct.total_cmp(&best_uct).is_gt() => {
+                    best = Some((node, uct));
+                }
+                Some(_) => {}
+            }
+        }
+        best.map(|(node, _)| node)
+    }
+
+    /// Return the ancestor chain `(id, label, score)` for `node_id` ordered oldest to newest.
+    ///
+    /// Walks `parent_id` links up to `max_depth` nodes (including `node_id` itself). Returns an
+    /// empty vector when `max_depth == 0` or `node_id` is absent from the archive.
+    #[must_use]
+    pub fn lineage_trail(&self, node_id: usize, max_depth: usize) -> Vec<(usize, String, f64)> {
+        if max_depth == 0 {
+            return Vec::new();
+        }
+        let Ok(target_id) = u64::try_from(node_id) else {
+            return Vec::new();
+        };
+        let Some(mut idx) = self.nodes.iter().position(|n| n.id == target_id) else {
+            return Vec::new();
+        };
+
+        let mut trail = Vec::with_capacity(max_depth.min(self.nodes.len()));
+        loop {
+            let node = &self.nodes[idx];
+            let id = usize::try_from(node.id).unwrap_or(usize::MAX);
+            trail.push((id, node.label.clone(), node.composite_score));
+            if trail.len() >= max_depth {
+                break;
+            }
+            let Some(parent_idx) = self.parent_indices[idx] else {
+                break;
+            };
+            idx = parent_idx;
+        }
+        trail.reverse();
+        trail
+    }
+
     /// Serialize all admitted nodes as newline-delimited JSON (NDJSON).
     #[must_use]
     pub fn to_jsonl(&self) -> String {
@@ -1009,6 +1093,348 @@ impl SteppingStoneArchive {
 impl Default for SteppingStoneArchive {
     fn default() -> Self {
         Self::new(SteppingStoneConfig::default())
+    }
+}
+
+/// FunSearch-style multi-island stepping-stone archive with periodic worst-island resets.
+///
+/// Partitions lineages across isolated [`SteppingStoneArchive`] islands so early dominant
+/// solutions cannot crowd out orthogonal algorithmic families. Calling
+/// [`Self::reset_worst_island`] clears the lowest-mean-score island and re-seeds it with a
+/// clone of the elite founder from the strongest surviving island.
+#[derive(Clone, Debug)]
+pub struct IslandSteppingStoneArchive {
+    config: SteppingStoneConfig,
+    islands: Vec<SteppingStoneArchive>,
+}
+
+impl IslandSteppingStoneArchive {
+    /// Create a multi-island archive with `num_islands` isolated archives (clamped to `>= 1`).
+    #[must_use]
+    pub fn new(num_islands: usize, config: SteppingStoneConfig) -> Self {
+        let count = num_islands.max(1);
+        let islands = (0..count)
+            .map(|_| SteppingStoneArchive::new(config.clone()))
+            .collect();
+        Self { config, islands }
+    }
+
+    /// Number of isolated islands in this archive.
+    #[must_use]
+    pub fn num_islands(&self) -> usize {
+        self.islands.len()
+    }
+
+    /// Total number of admitted stepping-stone nodes across all islands.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.islands.iter().map(SteppingStoneArchive::len).sum()
+    }
+
+    /// Returns `true` when every island is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.islands.iter().all(SteppingStoneArchive::is_empty)
+    }
+
+    /// Borrow a specific island archive by index.
+    #[must_use]
+    pub fn island(&self, island: usize) -> Option<&SteppingStoneArchive> {
+        self.islands.get(island)
+    }
+
+    /// Borrow the global highest-scoring safe node across all islands.
+    #[must_use]
+    pub fn best(&self) -> Option<&SteppingStoneNode> {
+        self.islands
+            .iter()
+            .filter_map(SteppingStoneArchive::best)
+            .max_by(|a, b| a.composite_score.total_cmp(&b.composite_score))
+    }
+
+    /// Admit `node` into the target island (partitioned via `island % num_islands`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ArchiveRejectReason`] if the target island rejects `node`.
+    pub fn insert_to_island(
+        &mut self,
+        island: usize,
+        node: SteppingStoneNode,
+    ) -> Result<u64, ArchiveRejectReason> {
+        let idx = island % self.islands.len();
+        self.islands[idx].insert(node)
+    }
+
+    /// Sample a parent node from the specified island using DGM selection weights.
+    pub fn select_parent_from_island(
+        &self,
+        island: usize,
+        rng: &mut SplitMix64,
+    ) -> Option<&SteppingStoneNode> {
+        let idx = island % self.islands.len();
+        self.islands[idx].select_parent(rng)
+    }
+
+    /// Select a parent node from the specified island using MCTS-AHD UCT scoring.
+    #[must_use]
+    pub fn select_parent_uct_from_island(
+        &self,
+        island: usize,
+        c_explore: f64,
+    ) -> Option<&SteppingStoneNode> {
+        let idx = island % self.islands.len();
+        self.islands[idx].select_parent_uct(c_explore)
+    }
+
+    /// Reset the weakest island and migrate a cloned elite founder from the strongest island.
+    ///
+    /// Ranks islands by mean `composite_score` (empty islands are treated as weakest; ties
+    /// break by lowest best score). Selects the donor island with the highest elite score
+    /// (breaking ties with `rng`). Returns `Some((reset_island, donor_island))`, or `None` if
+    /// fewer than two islands exist or no safe donor distinct from the reset target exists.
+    pub fn reset_worst_island(&mut self, rng: &mut SplitMix64) -> Option<(usize, usize)> {
+        if self.islands.len() < 2 {
+            return None;
+        }
+
+        let island_mean = |arch: &SteppingStoneArchive| -> Option<f64> {
+            let mut sum = 0.0;
+            let mut count = 0usize;
+            for node in arch.nodes() {
+                if node.safety_gate_passed && node.composite_score.is_finite() {
+                    sum += node.composite_score;
+                    count += 1;
+                }
+            }
+            (count > 0).then(|| sum / (count as f64))
+        };
+
+        let mut worst_idx: Option<usize> = None;
+        let mut worst_key: Option<(Option<f64>, f64)> = None;
+        for (idx, arch) in self.islands.iter().enumerate() {
+            let mean = island_mean(arch);
+            let best_score = arch.best().map_or(f64::NEG_INFINITY, |n| n.composite_score);
+            let key = (mean, best_score);
+            let is_worse = match worst_key {
+                None => true,
+                Some((w_mean, w_best)) => match (mean, w_mean) {
+                    (None, Some(_)) => true,
+                    (Some(_), None) => false,
+                    (None, None) => false,
+                    (Some(m), Some(wm)) => match m.total_cmp(&wm) {
+                        std::cmp::Ordering::Less => true,
+                        std::cmp::Ordering::Equal => best_score.total_cmp(&w_best).is_lt(),
+                        std::cmp::Ordering::Greater => false,
+                    },
+                },
+            };
+            if is_worse {
+                worst_idx = Some(idx);
+                worst_key = Some(key);
+            }
+        }
+        let reset_idx = worst_idx?;
+
+        let mut top_score = f64::NEG_INFINITY;
+        let mut donor_candidates: Vec<usize> = Vec::new();
+        for (idx, arch) in self.islands.iter().enumerate() {
+            if idx == reset_idx {
+                continue;
+            }
+            let Some(elite) = arch.best() else {
+                continue;
+            };
+            match elite.composite_score.total_cmp(&top_score) {
+                std::cmp::Ordering::Greater => {
+                    top_score = elite.composite_score;
+                    donor_candidates.clear();
+                    donor_candidates.push(idx);
+                }
+                std::cmp::Ordering::Equal => donor_candidates.push(idx),
+                std::cmp::Ordering::Less => {}
+            }
+        }
+        if donor_candidates.is_empty() {
+            return None;
+        }
+        let pick = if donor_candidates.len() == 1 {
+            0
+        } else {
+            let raw = (rng.next_f64() * (donor_candidates.len() as f64)) as usize;
+            raw.min(donor_candidates.len() - 1)
+        };
+        let donor_idx = donor_candidates[pick];
+
+        // Clone the elite node intentionally so the cleared island receives an independent founder.
+        let mut founder = self.islands[donor_idx].best()?.clone();
+        founder.parent_id = None;
+        founder.children_count = 0;
+
+        let mut rebooted = SteppingStoneArchive::new(self.config.clone());
+        rebooted.insert(founder).ok()?;
+        self.islands[reset_idx] = rebooted;
+        Some((reset_idx, donor_idx))
+    }
+}
+
+/// One short-term verbal-gradient reflection recorded from a parent-to-child code diff.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReflectionEntry {
+    /// Evolutionary generation when the diff was evaluated.
+    pub generation: usize,
+    /// Identifier of the parent variant.
+    pub parent_id: usize,
+    /// Identifier of the mutated child variant.
+    pub child_id: usize,
+    /// Observed score delta (`child_score - parent_score`).
+    pub delta_score: f64,
+    /// Concise algorithmic hypothesis tested by this diff.
+    pub hypothesis: String,
+    /// Observed verifier or benchmark outcome.
+    pub outcome: String,
+}
+
+/// ReEvo-style bounded short-term and long-term reflection memory for verbal gradients.
+///
+/// Mirrors an L0 -> L1 compaction cadence: recent diff diagnoses accumulate in `short_term`
+/// (capped at `max_short`), and [`Self::compact_to_long_term`] distills the strongest positive
+/// and negative lessons into `long_term` (capped at `max_long`) before clearing `short_term`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReflectionMemory {
+    short_term: Vec<ReflectionEntry>,
+    long_term: Vec<String>,
+    max_short: usize,
+    max_long: usize,
+}
+
+impl ReflectionMemory {
+    /// Create an empty reflection memory with bounded short-term and long-term capacities.
+    #[must_use]
+    pub fn new(max_short: usize, max_long: usize) -> Self {
+        Self {
+            short_term: Vec::with_capacity(max_short),
+            long_term: Vec::with_capacity(max_long),
+            max_short,
+            max_long,
+        }
+    }
+
+    /// Borrow accumulated short-term reflection entries in chronological order.
+    #[must_use]
+    pub fn short_term(&self) -> &[ReflectionEntry] {
+        &self.short_term
+    }
+
+    /// Borrow compacted long-term reflection lessons in chronological order.
+    #[must_use]
+    pub fn long_term(&self) -> &[String] {
+        &self.long_term
+    }
+
+    /// Append a diff reflection to `short_term`, evicting the oldest entry past `max_short`.
+    pub fn record_diff(&mut self, entry: ReflectionEntry) {
+        if self.max_short == 0 {
+            return;
+        }
+        self.short_term.push(entry);
+        if self.short_term.len() > self.max_short {
+            let overflow = self.short_term.len() - self.max_short;
+            self.short_term.drain(0..overflow);
+        }
+    }
+
+    /// Distill top positive and negative short-term lessons into `long_term` and clear `short_term`.
+    ///
+    /// Returns the number of distilled lessons appended to `long_term` before capacity eviction.
+    pub fn compact_to_long_term(&mut self) -> usize {
+        if self.short_term.is_empty() {
+            return 0;
+        }
+        let entries = std::mem::take(&mut self.short_term);
+        if self.max_long == 0 {
+            return 0;
+        }
+
+        let mut best_pos: Option<&ReflectionEntry> = None;
+        let mut worst_neg: Option<&ReflectionEntry> = None;
+        let mut last_finite: Option<&ReflectionEntry> = None;
+
+        for entry in &entries {
+            if !entry.delta_score.is_finite() {
+                continue;
+            }
+            last_finite = Some(entry);
+            if entry.delta_score > 0.0 {
+                let replace = match best_pos {
+                    None => true,
+                    Some(prev) => entry.delta_score.total_cmp(&prev.delta_score).is_ge(),
+                };
+                if replace {
+                    best_pos = Some(entry);
+                }
+            } else if entry.delta_score < 0.0 {
+                let replace = match worst_neg {
+                    None => true,
+                    Some(prev) => entry.delta_score.total_cmp(&prev.delta_score).is_le(),
+                };
+                if replace {
+                    worst_neg = Some(entry);
+                }
+            }
+        }
+
+        let mut added = 0usize;
+        if let Some(win) = best_pos {
+            self.long_term.push(format!(
+                "WIN gen={} {}->{} ({:+.2}): {} => {}",
+                win.generation,
+                win.parent_id,
+                win.child_id,
+                win.delta_score,
+                win.hypothesis,
+                win.outcome
+            ));
+            added += 1;
+        }
+        if let Some(loss) = worst_neg {
+            self.long_term.push(format!(
+                "AVOID gen={} {}->{} ({:+.2}): {} => {}",
+                loss.generation,
+                loss.parent_id,
+                loss.child_id,
+                loss.delta_score,
+                loss.hypothesis,
+                loss.outcome
+            ));
+            added += 1;
+        }
+        if added == 0 {
+            if let Some(neutral) = last_finite {
+                self.long_term.push(format!(
+                    "NEUTRAL gen={} {}->{} ({:+.2}): {} => {}",
+                    neutral.generation,
+                    neutral.parent_id,
+                    neutral.child_id,
+                    neutral.delta_score,
+                    neutral.hypothesis,
+                    neutral.outcome
+                ));
+                added += 1;
+            }
+        }
+
+        if self.long_term.len() > self.max_long {
+            let overflow = self.long_term.len() - self.max_long;
+            self.long_term.drain(0..overflow);
+        }
+        added
+    }
+}
+
+impl Default for ReflectionMemory {
+    fn default() -> Self {
+        Self::new(16, 8)
     }
 }
 
@@ -3240,5 +3666,180 @@ mod tests {
         assert!(!probs.iter().any(|&(id, _)| id == 99));
         let prob_sum: f64 = probs.iter().map(|&(_, p)| p).sum();
         assert!((prob_sum - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn funsearch_worst_island_reset_migrates_elite_and_preserves_best() {
+        let mut archive = IslandSteppingStoneArchive::new(4, SteppingStoneConfig::default());
+        assert_eq!(archive.num_islands(), 4);
+        assert!(archive.is_empty());
+
+        let mk = |id: u64, parent_id: Option<u64>, score: f64, label: &str| SteppingStoneNode {
+            id,
+            parent_id,
+            generation: u64::from(parent_id.is_some()),
+            composite_score: score,
+            safety_gate_passed: true,
+            behavior_sig: [0.6, 0.5, 0.4, 0.3],
+            children_count: 0,
+            label: label.to_string(),
+        };
+
+        // Island 0: strongest (global elite = 94.0, mean = 90.0).
+        archive
+            .insert_to_island(0, mk(1, None, 86.0, "i0-root"))
+            .unwrap();
+        archive
+            .insert_to_island(0, mk(2, Some(1), 94.0, "global-elite"))
+            .unwrap();
+        // Island 1: healthy (mean = 80.0).
+        archive
+            .insert_to_island(1, mk(10, None, 78.0, "i1-root"))
+            .unwrap();
+        archive
+            .insert_to_island(1, mk(11, Some(10), 82.0, "i1-child"))
+            .unwrap();
+        // Island 2: stagnant/weakest (mean = 42.0).
+        archive
+            .insert_to_island(2, mk(20, None, 40.0, "i2-dead-a"))
+            .unwrap();
+        archive
+            .insert_to_island(2, mk(21, Some(20), 44.0, "i2-dead-b"))
+            .unwrap();
+        // Island 3: moderate (mean = 70.0).
+        archive
+            .insert_to_island(3, mk(30, None, 70.0, "i3-root"))
+            .unwrap();
+
+        let mut rng = SplitMix64::new(0xF05E_A8C1_0000_0001);
+        let reset = archive.reset_worst_island(&mut rng);
+        assert_eq!(reset, Some((2, 0)));
+
+        // Global elite is preserved intact across the archive and inside the rebooted island.
+        assert_eq!(archive.best().unwrap().id, 2);
+        let rebooted = archive.island(2).unwrap();
+        assert_eq!(rebooted.len(), 1);
+        let founder = rebooted.nodes().first().unwrap();
+        assert_eq!(founder.id, 2);
+        assert_eq!(founder.parent_id, None);
+        assert_eq!(founder.children_count, 0);
+        assert!((founder.composite_score - 94.0).abs() < 1e-12);
+        assert_eq!(founder.label, "global-elite");
+
+        // Surviving islands remain untouched.
+        assert_eq!(archive.island(0).unwrap().len(), 2);
+        assert_eq!(archive.island(1).unwrap().len(), 2);
+        assert_eq!(archive.island(3).unwrap().len(), 1);
+        assert_eq!(archive.len(), 6);
+    }
+
+    #[test]
+    fn mcts_ahd_uct_explores_unvisited_nodes_and_returns_lineage_trail() {
+        let mut archive = SteppingStoneArchive::new(SteppingStoneConfig::default());
+        assert!(archive.select_parent_uct(1.0).is_none());
+        assert!(archive.lineage_trail(1, 5).is_empty());
+
+        let mk = |id: u64, parent_id: Option<u64>, gen: u64, score: f64, label: &str| {
+            SteppingStoneNode {
+                id,
+                parent_id,
+                generation: gen,
+                composite_score: score,
+                safety_gate_passed: true,
+                behavior_sig: [0.7, 0.5, 0.5, 0.5],
+                children_count: 0,
+                label: label.to_string(),
+            }
+        };
+
+        // Heavily expanded high-scoring hub (10 direct children).
+        archive.insert(mk(1, None, 0, 88.0, "hub")).unwrap();
+        for c in 0..10u64 {
+            archive
+                .insert(mk(10 + c, Some(1), 1, 70.0, &format!("hub-leaf-{c}")))
+                .unwrap();
+        }
+        // Lower-scoring but unvisited stepping-stone branch.
+        archive.insert(mk(2, Some(1), 1, 62.0, "stone-a")).unwrap();
+        archive.insert(mk(3, Some(2), 2, 66.0, "stone-b")).unwrap();
+        archive.insert(mk(4, Some(3), 3, 68.0, "stone-c")).unwrap();
+
+        // With exploration weight > 0, an unvisited leaf beats the heavily expanded hub.
+        let explored = archive.select_parent_uct(1.0).unwrap();
+        assert_ne!(
+            explored.id, 1,
+            "UCT with c_explore=1.0 should explore an unvisited node over the 12-child hub"
+        );
+        assert_eq!(explored.children_count, 0);
+
+        // Pure exploitation (c_explore = 0.0) selects the highest-scoring node (id = 1).
+        let exploited = archive.select_parent_uct(0.0).unwrap();
+        assert_eq!(exploited.id, 1);
+
+        // Lineage trail returns ordered (id, label, score) from oldest ancestor to newest.
+        let full_trail = archive.lineage_trail(4, 10);
+        assert_eq!(
+            full_trail,
+            vec![
+                (1, "hub".to_string(), 88.0),
+                (2, "stone-a".to_string(), 62.0),
+                (3, "stone-b".to_string(), 66.0),
+                (4, "stone-c".to_string(), 68.0),
+            ]
+        );
+        let capped_trail = archive.lineage_trail(4, 2);
+        assert_eq!(
+            capped_trail,
+            vec![
+                (3, "stone-b".to_string(), 66.0),
+                (4, "stone-c".to_string(), 68.0),
+            ]
+        );
+        assert!(archive.lineage_trail(4, 0).is_empty());
+        assert!(archive.lineage_trail(999, 5).is_empty());
+    }
+
+    #[test]
+    fn reevo_reflection_memory_compacts_short_term_into_bounded_long_term() {
+        let mut mem = ReflectionMemory::new(3, 3);
+        let mk =
+            |gen: usize, p: usize, c: usize, delta: f64, hyp: &str, out: &str| ReflectionEntry {
+                generation: gen,
+                parent_id: p,
+                child_id: c,
+                delta_score: delta,
+                hypothesis: hyp.to_string(),
+                outcome: out.to_string(),
+            };
+
+        // Short-term buffer caps strictly at max_short = 3 (evicts oldest entry).
+        mem.record_diff(mk(0, 1, 2, 1.0, "evicted-hyp", "tiny gain"));
+        mem.record_diff(mk(1, 1, 3, 6.5, "tighten-gate", "pass jumped"));
+        mem.record_diff(mk(1, 1, 4, -4.2, "drop-defer", "safety regression"));
+        mem.record_diff(mk(1, 1, 5, 2.0, "tweak-step", "modest gain"));
+        assert_eq!(mem.short_term().len(), 3);
+        assert_eq!(mem.short_term()[0].child_id, 3);
+
+        // First compaction distills top positive (+6.5) and worst negative (-4.2) and clears L0.
+        let added1 = mem.compact_to_long_term();
+        assert_eq!(added1, 2);
+        assert!(mem.short_term().is_empty());
+        assert_eq!(mem.long_term().len(), 2);
+        assert!(mem.long_term()[0].contains("WIN gen=1 1->3 (+6.50): tighten-gate"));
+        assert!(mem.long_term()[1].contains("AVOID gen=1 1->4 (-4.20): drop-defer"));
+
+        // Second compaction on empty buffer is a no-op.
+        assert_eq!(mem.compact_to_long_term(), 0);
+
+        // Third compaction pushes 2 more lessons; long_term stays strictly bounded at max_long = 3.
+        mem.record_diff(mk(2, 3, 6, 3.25, "prune-dead-branch", "faster eval"));
+        mem.record_diff(mk(2, 3, 7, -1.5, "over-smooth", "blurry policy"));
+        let added2 = mem.compact_to_long_term();
+        assert_eq!(added2, 2);
+        assert!(mem.short_term().is_empty());
+        assert_eq!(mem.long_term().len(), 3);
+        assert!(mem.long_term()[0].contains("AVOID gen=1 1->4 (-4.20)"));
+        assert!(mem.long_term()[1].contains("WIN gen=2 3->6 (+3.25): prune-dead-branch"));
+        assert!(mem.long_term()[2].contains("AVOID gen=2 3->7 (-1.50): over-smooth"));
     }
 }
