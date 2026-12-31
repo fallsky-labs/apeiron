@@ -100,7 +100,7 @@ cargo run --release --bin phialba -- --all --svg
 
 Apeiron builds directly on and adapts ideas from the following research papers, open-source projects, and languages:
 
-- **ReiShI** ([`fallsky-labs/ReiShI`](https://github.com/fallsky-labs/ReiShI)) — Sealed held-out anti-gaming evaluation, Archive-as-Baseline monotonic promotion ratchet, and structured NDJSON/CSV telemetry (`src/telemetry.rs`).
+- **ReiShI** ([`osailabs/ReiShI`](https://github.com/osailabs/ReiShI)) — Sealed held-out anti-gaming evaluation, Archive-as-Baseline monotonic promotion ratchet, and structured NDJSON/CSV telemetry (`src/telemetry.rs`).
 - **DreamCoder** (Ellis et al., *arXiv:2006.08381*) — Wake-Sleep MDL library learning, recursive macro abstraction, and fantasy dreaming (`src/synth.rs`, `src/compactor.rs`, `run_kres_rsi.py`).
 - **Absolute Zero Reasoner (AZR)** (Zhao et al., *arXiv:2505.03335*) — Verifier-grounded 3-mode self-play (`Deduction`, `Abduction`, `Induction`), learnability reward, and `j = 2` determinism checks (`src/real_code.rs`, `src/blood_code.rs`, `run_kres_rsi.py`).
 - **Darwin Gödel Machine (DGM)** (Zhang et al., *arXiv:2505.22954*) — Open-ended branching stepping-stone archive, offspring-decay parent selection, and sandboxed self-modification (`src/telemetry.rs`, `src/evo.rs`, `src/dgm_patch.rs`).
