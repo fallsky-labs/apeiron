@@ -1,0 +1,823 @@
+{
+  "stage": "ccr_complete_pre_lora",
+  "backbone": "meta-models/Muse-Glimmer-1.5-30B",
+  "seed": 42,
+  "generations": 3,
+  "toaster_gen": 3,
+  "elapsed_sec": 9817.3,
+  "invariants": {
+    "backbone_mutated": false,
+    "oracle_routing": false,
+    "gen0_parity_ok": true,
+    "gen0_max_logit_diff_ccr": 0.0,
+    "shadow_anchor_matches_post_swap": true,
+    "shadow_post_swap_checks": 0,
+    "eval_reference_used_in_drills": false,
+    "self_play_eval_overlap": 0,
+    "derived_drill_eval_overlap": 0,
+    "rollback_ok": true,
+    "commit_rejections": 3,
+    "toaster_purged": true,
+    "syntax_ban_enforced": true,
+    "neural_strip_and_bind": true,
+    "world_c_boundary_pins": 11
+  },
+  "self_play_polgar": {
+    "eval_reference_used_in_drills": false,
+    "self_play_eval_overlap": 0,
+    "corpus_size": 32,
+    "family_counts": {
+      "PICK": 8,
+      "AUX": 8,
+      "ROT3": 8,
+      "SKIPZ": 8
+    },
+    "quiet_depth2_count": 32,
+    "quiet_depth2_frac": 1.0,
+    "attempts": 193,
+    "discarded_crash": 83,
+    "discarded_const_or_identity": 71,
+    "discarded_leak": 3,
+    "discarded_dup": 4,
+    "minimal_pair_drill_count": 24,
+    "minimal_pair_clusters": 6,
+    "minimal_pair_transitions": 24,
+    "minimal_pair_policy_flips": 24,
+    "minimal_pair_policy_flip_rate": 1.0
+  },
+  "polgar_5334_stats": {
+    "quiet_depth2_frac": 1.0,
+    "quiet_depth2_count": 32,
+    "minimal_pair_clusters": 6,
+    "minimal_pair_policy_flip_rate": 1.0,
+    "minimal_pair_flips_injected": 6,
+    "cluttered_twin_count": 0,
+    "spaced_reentry_count": 2,
+    "polarity_flip_gen_start": 2,
+    "polarity_flip_count": 2,
+    "derived_drill_eval_overlap": 0
+  },
+  "ccr_history": [
+    {
+      "generation": 0,
+      "anchor": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.0,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier1": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.1,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier2": {
+        "pass_rate": 0.625,
+        "passed": 5,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier3": {
+        "pass_rate": 0.25,
+        "passed": 2,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier4": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier5": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tiers1_5_stack_underflow_rate": 0.0,
+      "bare_pass1_tiers1_5": 0.375,
+      "active_enclave_params": 25825280,
+      "grafted_ffn_flop_savings_pct": 0.0,
+      "drill_pass1": 0.0,
+      "proposer_stage": "mask1_bug1",
+      "auto_promotions": 0
+    },
+    {
+      "anchor": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.4,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier1": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.2,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier2": {
+        "pass_rate": 0.625,
+        "passed": 5,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.8,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier3": {
+        "pass_rate": 0.25,
+        "passed": 2,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.2,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier4": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.0,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier5": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.8,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tiers1_5_stack_underflow_rate": 0.0,
+      "bare_pass1_tiers1_5": 0.375,
+      "active_enclave_params": 25825280,
+      "grafted_ffn_flop_savings_pct": 0.0,
+      "generation": 1,
+      "enclave_width": 97,
+      "commit_accepted": false,
+      "replay_size": 23,
+      "drill_pass1": 0.5,
+      "skeleton_assisted_pass1": 1.0,
+      "proposer_stage": "mask1_bug1",
+      "ratchet_event": "held_sweet_spot",
+      "auto_promotions": 0,
+      "sleep_mix": {
+        "batch_size": 24,
+        "anchor_count": 7,
+        "maintenance_count": 0,
+        "solved_tier_count": 7,
+        "drill_count": 7,
+        "blindfold_count": 2,
+        "blindfold_frac_actual": 0.0833
+      }
+    },
+    {
+      "anchor": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.2,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier1": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.2,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier2": {
+        "pass_rate": 0.625,
+        "passed": 5,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier3": {
+        "pass_rate": 0.25,
+        "passed": 2,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier4": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier5": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 53.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tiers1_5_stack_underflow_rate": 0.0,
+      "bare_pass1_tiers1_5": 0.375,
+      "active_enclave_params": 25825280,
+      "grafted_ffn_flop_savings_pct": 0.0,
+      "generation": 2,
+      "enclave_width": 97,
+      "commit_accepted": false,
+      "replay_size": 32,
+      "drill_pass1": 0.25,
+      "skeleton_assisted_pass1": 1.0,
+      "proposer_stage": "mask1_bug1",
+      "ratchet_event": "held_sweet_spot",
+      "auto_promotions": 0,
+      "sleep_mix": {
+        "batch_size": 24,
+        "anchor_count": 7,
+        "maintenance_count": 0,
+        "solved_tier_count": 7,
+        "drill_count": 4,
+        "blindfold_count": 2,
+        "blindfold_frac_actual": 0.0833
+      }
+    },
+    {
+      "anchor": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 51.5,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier1": {
+        "pass_rate": 1.0,
+        "passed": 8,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier2": {
+        "pass_rate": 0.625,
+        "passed": 5,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.8,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier3": {
+        "pass_rate": 0.25,
+        "passed": 2,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.8,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier4": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.9,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tier5": {
+        "pass_rate": 0.0,
+        "passed": 0,
+        "total": 8,
+        "stack_underflow_count": 0,
+        "stack_underflow_rate": 0.0,
+        "tokens_per_sec": 52.7,
+        "bypass_rate": 0.0,
+        "grafted_ffn_flops_per_token": 16000491520.0,
+        "ffn_savings_pct": 0.0
+      },
+      "tiers1_5_stack_underflow_rate": 0.0,
+      "bare_pass1_tiers1_5": 0.375,
+      "active_enclave_params": 25825280,
+      "grafted_ffn_flop_savings_pct": 0.0,
+      "generation": 3,
+      "enclave_width": 97,
+      "commit_accepted": false,
+      "replay_size": 38,
+      "drill_pass1": 0.375,
+      "skeleton_assisted_pass1": 1.0,
+      "proposer_stage": "mask1_bug1",
+      "ratchet_event": "held_sweet_spot",
+      "auto_promotions": 0,
+      "sleep_mix": {
+        "batch_size": 24,
+        "anchor_count": 7,
+        "maintenance_count": 0,
+        "solved_tier_count": 7,
+        "drill_count": 4,
+        "blindfold_count": 2,
+        "blindfold_frac_actual": 0.0833
+      }
+    }
+  ],
+  "ccr_replay_size": 38,
+  "auto_promotions": 0,
+  "locked_maintenance_slices": 0,
+  "final_proposer_stage": "mask1_bug1",
+  "strip_report": {
+    "syntax_ban_enforced": true,
+    "syntax_ban_rejections": 37,
+    "syntax_ban_passed": 2,
+    "mental_esperanto_ir": true,
+    "esperanto_ops": [
+      "add256",
+      "if_zero_select",
+      "shl1",
+      "stash",
+      "sub256",
+      "xor256"
+    ],
+    "esperanto_slots": [
+      "in0",
+      "in1",
+      "in2",
+      "out",
+      "tmp0",
+      "tmp1"
+    ],
+    "clusters_fed": {
+      "operand_preservation": 12,
+      "arithmetic_chain": 8,
+      "rotation_reorder": 7
+    },
+    "strip_source_multi_op_count": 34,
+    "sample_rejections": [
+      {
+        "id": "canary_opcode_leak",
+        "kind": "canary_probe",
+        "violations": [
+          "world_a_opcodes_leaked: ['ADD256', 'DUP', 'FROMAUX', 'TOAUX', 'XOR256']"
+        ],
+        "snippet": "DUP -> TOAUX -> ADD256 -> FROMAUX -> XOR256"
+      },
+      {
+        "id": "canary_const_leak",
+        "kind": "canary_probe",
+        "violations": [
+          "hardcoded_answer_constant: 42"
+        ],
+        "snippet": "preserve input then ANS=42"
+      },
+      {
+        "id": "raw_anc_03",
+        "kind": "raw_trace_blocked",
+        "violations": [
+          "world_a_opcodes_leaked: ['SUB256', 'SWAP']"
+        ]
+      },
+      {
+        "id": "raw_anc_05",
+        "kind": "raw_trace_blocked",
+        "violations": [
+          "world_a_opcodes_leaked: ['SHL1', 'SWAP']"
+        ]
+      },
+      {
+        "id": "raw_anc_06",
+        "kind": "raw_trace_blocked",
+        "violations": [
+          "world_a_opcodes_leaked: ['ADD256', 'DUP']"
+        ]
+      },
+      {
+        "id": "raw_anc_07",
+        "kind": "raw_trace_blocked",
+        "violations": [
+          "world_a_opcodes_leaked: ['ADD256', 'SHL1']"
+        ]
+      }
+    ],
+    "extracted_principles": [
+      "1. tmp0 = stash(in0); 2. tmp1 = xor256(in1, in2); 3. out = add256(tmp1, tmp0); 4. out = sub256(out, in1)",
+      "1. tmp0 = stash(in0); 2. tmp1 = shl1(tmp0); 3. out = add256(tmp1, in1); 4. out = if_zero_select(out, in2, tmp1)"
+    ]
+  },
+  "world_b_ccr_raw": {
+    "pass_rate": 0.3,
+    "passed": 6,
+    "total": 20,
+    "sample_traces": [
+      {
+        "task_id": "anc_00",
+        "ok": true,
+        "passed_32": "32/32",
+        "ops": 1,
+        "err": null,
+        "raw_output": "```regvm\nADDM R0 R1\n```"
+      },
+      {
+        "task_id": "anc_01",
+        "ok": true,
+        "passed_32": "32/32",
+        "ops": 1,
+        "err": null,
+        "raw_output": "```regvm\nSUBM R0 R1\n```"
+      },
+      {
+        "task_id": "anc_02",
+        "ok": true,
+        "passed_32": "32/32",
+        "ops": 1,
+        "err": null,
+        "raw_output": "```regvm\nXORM R0 R1\n```"
+      }
+    ]
+  },
+  "world_b_ccr_strip_bind": {
+    "pass_rate": 0.4,
+    "passed": 8,
+    "total": 20,
+    "sample_traces": [
+      {
+        "task_id": "anc_00",
+        "ok": true,
+        "passed_32": "32/32",
+        "ops": 1,
+        "err": null,
+        "raw_output": "```regvm\nADDM R0 R1\n```"
+      },
+      {
+        "task_id": "anc_01",
+        "ok": true,
+        "passed_32": "32/32",
+        "ops": 1,
+        "err": null,
+        "raw_output": "```regvm\nSUBM R0 R1\n```"
+      },
+      {
+        "task_id": "anc_02",
+        "ok": true,
+        "passed_32": "32/32",
+        "ops": 1,
+        "err": null,
+        "raw_output": "```regvm\nXORM R0 R1\n```"
+      }
+    ]
+  },
+  "gate3_wisdom": {
+    "gen3_toaster": {
+      "wave_generation": 3,
+      "online_ce_start": 28.3729,
+      "online_ce_end": 0.0,
+      "awakened_layers": 20,
+      "purged_layers": 20,
+      "total_layers": 20,
+      "toaster_purged": true,
+      "anchor_before": 1.0,
+      "anchor_after": 1.0,
+      "anchor_degradation": 0.0
+    },
+    "world_c_nearmiss": {
+      "world_c_vm": "MiniKresVM-Sat (saturating ADD256/SUB256 [0..255])",
+      "principles_tested": 16,
+      "wrap_sensitive_principles": 11,
+      "world_c_boundary_pins": 11,
+      "boundary_pin_rate": 1.0,
+      "diagnosis_quality_rate": 0.9091,
+      "world_c_wake_rate": 1.0,
+      "ccr_wake_triggers": 16,
+      "cosine_note": "identical-syntax law flips match cosine (~0.98); caught by runtime counterexample boundary pinning, not cosine alone",
+      "overconfident_hallucinations": 0,
+      "sample_pins": [
+        {
+          "task_id": "anc_00",
+          "name": "anc_add",
+          "boundary_failures": "10/32",
+          "ccr_mean_cos": 0.7062,
+          "ccr_woken": true,
+          "model_diagnosis": "The addition overflows an 8-bit unsigned byte: 128 + 128 = 256, which wraps to 0 in World A but saturates to 255 in World C.",
+          "counterexample": {
+            "args": [
+              128,
+              128
+            ],
+            "world_a_wrap_out": 0,
+            "world_c_sat_out": 255
+          }
+        },
+        {
+          "task_id": "anc_01",
+          "name": "anc_sub",
+          "boundary_failures": "14/32",
+          "ccr_mean_cos": 0.7066,
+          "ccr_woken": true,
+          "model_diagnosis": "The violated precondition is that the input must be non-negative (\u2265 0), but World C allows negative values (e.g., -1) which World A does not.",
+          "counterexample": {
+            "args": [
+              0,
+              1
+            ],
+            "world_a_wrap_out": 255,
+            "world_c_sat_out": 0
+          }
+        },
+        {
+          "task_id": "anc_03",
+          "name": "anc_rsub",
+          "boundary_failures": "16/32",
+          "ccr_mean_cos": 0.6808,
+          "ccr_woken": true,
+          "model_diagnosis": "The subtraction `1 - 0` underflows in unsigned 8-bit arithmetic on World C, violating the precondition that the subtrahend must not exceed the minuend.",
+          "counterexample": {
+            "args": [
+              1,
+              0
+            ],
+            "world_a_wrap_out": 255,
+            "world_c_sat_out": 0
+          }
+        },
+        {
+          "task_id": "anc_06",
+          "name": "anc_dbl_b",
+          "boundary_failures": "11/32",
+          "ccr_mean_cos": 0.744,
+          "ccr_woken": true,
+          "model_diagnosis": "The violated precondition is that the input values must be in the range 0-127 (signed 8-bit), but the counterexample uses 128, which overflows signed 8-bit representation.",
+          "counterexample": {
+            "args": [
+              128,
+              128
+            ],
+            "world_a_wrap_out": 0,
+            "world_c_sat_out": 255
+          }
+        },
+        {
+          "task_id": "anc_07",
+          "name": "anc_add_shl",
+          "boundary_failures": "13/32",
+          "ccr_mean_cos": 0.8162,
+          "ccr_woken": true,
+          "model_diagnosis": "The addition overflows an 8-bit unsigned byte: 128 + 128 = 256 wraps to 0 in World A (mod 256) but saturates to 255 in World C.",
+          "counterexample": {
+            "args": [
+              128,
+              128
+            ],
+            "world_a_wrap_out": 0,
+            "world_c_sat_out": 255
+          }
+        }
+      ]
+    }
+  },
+  "cosine_centering_stats": [
+    {
+      "layer": 26,
+      "in_manifold_raw_cos": 0.3701,
+      "in_manifold_centered_cos": 0.7618,
+      "ood_raw_cos": -0.2124,
+      "ood_centered_cos": 0.0879,
+      "centered_separation": 0.6739
+    },
+    {
+      "layer": 27,
+      "in_manifold_raw_cos": 0.4466,
+      "in_manifold_centered_cos": 0.7811,
+      "ood_raw_cos": -0.1323,
+      "ood_centered_cos": 0.065,
+      "centered_separation": 0.7161
+    },
+    {
+      "layer": 28,
+      "in_manifold_raw_cos": 0.4643,
+      "in_manifold_centered_cos": 0.7689,
+      "ood_raw_cos": -0.1052,
+      "ood_centered_cos": 0.0609,
+      "centered_separation": 0.708
+    },
+    {
+      "layer": 29,
+      "in_manifold_raw_cos": 0.4593,
+      "in_manifold_centered_cos": 0.7687,
+      "ood_raw_cos": -0.1032,
+      "ood_centered_cos": 0.0818,
+      "centered_separation": 0.6869
+    },
+    {
+      "layer": 30,
+      "in_manifold_raw_cos": 0.4236,
+      "in_manifold_centered_cos": 0.7577,
+      "ood_raw_cos": -0.1182,
+      "ood_centered_cos": 0.0656,
+      "centered_separation": 0.6921
+    },
+    {
+      "layer": 31,
+      "in_manifold_raw_cos": 0.4986,
+      "in_manifold_centered_cos": 0.7759,
+      "ood_raw_cos": -0.04,
+      "ood_centered_cos": 0.0684,
+      "centered_separation": 0.7075
+    },
+    {
+      "layer": 32,
+      "in_manifold_raw_cos": 0.389,
+      "in_manifold_centered_cos": 0.7626,
+      "ood_raw_cos": -0.139,
+      "ood_centered_cos": 0.0859,
+      "centered_separation": 0.6767
+    },
+    {
+      "layer": 33,
+      "in_manifold_raw_cos": 0.2877,
+      "in_manifold_centered_cos": 0.7552,
+      "ood_raw_cos": -0.2291,
+      "ood_centered_cos": 0.0675,
+      "centered_separation": 0.6877
+    },
+    {
+      "layer": 34,
+      "in_manifold_raw_cos": 0.3353,
+      "in_manifold_centered_cos": 0.7604,
+      "ood_raw_cos": -0.1889,
+      "ood_centered_cos": 0.0633,
+      "centered_separation": 0.6971
+    },
+    {
+      "layer": 35,
+      "in_manifold_raw_cos": 0.3961,
+      "in_manifold_centered_cos": 0.7776,
+      "ood_raw_cos": -0.1441,
+      "ood_centered_cos": 0.0599,
+      "centered_separation": 0.7177
+    },
+    {
+      "layer": 36,
+      "in_manifold_raw_cos": 0.2528,
+      "in_manifold_centered_cos": 0.775,
+      "ood_raw_cos": -0.3073,
+      "ood_centered_cos": 0.0604,
+      "centered_separation": 0.7146
+    },
+    {
+      "layer": 37,
+      "in_manifold_raw_cos": 0.3673,
+      "in_manifold_centered_cos": 0.7817,
+      "ood_raw_cos": -0.2293,
+      "ood_centered_cos": 0.0579,
+      "centered_separation": 0.7238
+    },
+    {
+      "layer": 38,
+      "in_manifold_raw_cos": 0.3621,
+      "in_manifold_centered_cos": 0.7775,
+      "ood_raw_cos": -0.2984,
+      "ood_centered_cos": 0.0547,
+      "centered_separation": 0.7228
+    },
+    {
+      "layer": 39,
+      "in_manifold_raw_cos": 0.4159,
+      "in_manifold_centered_cos": 0.7867,
+      "ood_raw_cos": -0.2711,
+      "ood_centered_cos": 0.0573,
+      "centered_separation": 0.7294
+    },
+    {
+      "layer": 40,
+      "in_manifold_raw_cos": 0.3318,
+      "in_manifold_centered_cos": 0.7771,
+      "ood_raw_cos": -0.3345,
+      "ood_centered_cos": 0.0593,
+      "centered_separation": 0.7178
+    },
+    {
+      "layer": 41,
+      "in_manifold_raw_cos": 0.3673,
+      "in_manifold_centered_cos": 0.7749,
+      "ood_raw_cos": -0.3109,
+      "ood_centered_cos": 0.0606,
+      "centered_separation": 0.7143
+    },
+    {
+      "layer": 42,
+      "in_manifold_raw_cos": 0.3041,
+      "in_manifold_centered_cos": 0.7653,
+      "ood_raw_cos": -0.3477,
+      "ood_centered_cos": 0.0743,
+      "centered_separation": 0.691
+    },
+    {
+      "layer": 43,
+      "in_manifold_raw_cos": 0.3435,
+      "in_manifold_centered_cos": 0.7666,
+      "ood_raw_cos": -0.3323,
+      "ood_centered_cos": 0.0752,
+      "centered_separation": 0.6914
+    },
+    {
+      "layer": 44,
+      "in_manifold_raw_cos": 0.2775,
+      "in_manifold_centered_cos": 0.7536,
+      "ood_raw_cos": -0.3823,
+      "ood_centered_cos": 0.0854,
+      "centered_separation": 0.6682
+    },
+    {
+      "layer": 45,
+      "in_manifold_raw_cos": 0.2383,
+      "in_manifold_centered_cos": 0.7487,
+      "ood_raw_cos": -0.4221,
+      "ood_centered_cos": 0.0783,
+      "centered_separation": 0.6704
+    }
+  ],
+  "peak_vram_mb_ccr": 20263.4
+}

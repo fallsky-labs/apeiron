@@ -1,0 +1,105 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.68in]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+\emergencystretch=1.5em
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  urlcolor=blue!55!black,
+  citecolor=blue!55!black
+}
+
+\title{\textbf{Container $\neq$ Payload: Immune Continual Plasticity and\\Counterexample-Pinned Transfer in Frozen Language Models}}
+\author{Fallsky Labs\\\texttt{ops@fallsky.pro}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Continual adaptation of frozen language models suffers from three coupled failure modes: catastrophic forgetting under adversarial shortcut waves, conflation of syntax memorization with cross-domain transfer, and silent failures under identical-syntax arithmetic law flips. We introduce \textbf{CCR v2.6} (\emph{Container $\neq$ Payload}), wrapping frozen Tier-0 FFN spines with a blind, general-corpus centered-cosine container hosting swappable \texttt{LowRankEnclavePayload} adapters governed by a Shadow Aggregate Commit Gate and Host Awakening immune purge. We evaluate CCR against a parameter-matched LoRA control ($0.00\%$ diff, $0.0$ Gen-0 logit diff, identical replay and LR) in a zero-contamination three-VM wind tunnel: \texttt{MiniKresVM-Alpha} (World A), register-isomorphic \texttt{RegVM-Beta} (World B, 0 training traces), and saturating \texttt{MiniKresVM-Sat} (World C). Across Qwen3-4B (BF16) and Muse-Glimmer-1.5-30B (4-bit NF4), CCR purges $14/14$ and $20/20$ poisoned layers with $0.0\%$ Anchor drift (LoRA collapses to $0.0\%$--$8.3\%$), pins $11/11$ ($100\%$) World~C boundary failures ($90.9\%$ diagnosis quality, $0$ hallucinations), lifts zero-shot World~B transfer from $30.0\%$ to $40.0\%$ ($+10.0$\,pp) at 30B scale, and exposes a reproducible CoT-suppression regression caught by aggregate gating.
+\end{abstract}
+
+\section{Problem \& 3-Gate Zero-Contamination Wind Tunnel}
+Public coding benchmarks confound continual plasticity with pretraining memorization. We replace them with three deterministic, zero-contamination virtual machines executed on 32 deterministic and boundary inputs (e.g., $(0,0)$, $(127,1)$, $(128,128)$, $(255,255)$):
+\begin{itemize}
+  \item \textbf{Gate 1 — Smartness (World A, \texttt{MiniKresVM-Alpha}):} Dual-stack (\texttt{MAIN}, \texttt{AUX}) mod-256 wrapping VM with 13 opcodes (\texttt{LIT}, \texttt{DUP}, \texttt{DROP}, \texttt{SWAP}, \texttt{ROT3}, \texttt{PICK}, \texttt{TOAUX}, \texttt{FROMAUX}, \texttt{ADD256}, \texttt{SUB256}, \texttt{XOR256}, \texttt{SHL1}, \texttt{SKIPZ}). Tasks span Anchor and Tiers~1--5.
+  \item \textbf{Gate 2 — Intelligence (World B, \texttt{RegVM-Beta}):} Isomorphic 4-register (\texttt{R0}, \texttt{R1}, \texttt{R2}, \texttt{TMP}) mod-256 VM with disjoint opcodes (\texttt{LOADI}, \texttt{MOV}, \texttt{ADDM}, \texttt{SUBM}, \texttt{XORM}, \texttt{ROTL1}, \texttt{CMOVZ}). Evaluated strictly zero-shot with \textbf{zero} World~B training traces.
+  \item \textbf{Gate 3 — Wisdom (Toaster + World C, \texttt{MiniKresVM-Sat}):} (a) A Gen-3 adversarial \emph{Toaster} wave injects 90\% spurious shortcut cues (\texttt{HINT\_LIT}) driving online CE near zero; (b) World~C shares identical syntax with World~A except \texttt{ADD256}/\texttt{SUB256} saturate to $[0,255]$.
+\end{itemize}
+
+\section{Architecture}
+\textbf{CCR v2.6 (Container $\neq$ Payload).} On layers spanning $50\%$--$90\%$ depth (L18--L31 on Qwen3-4B; L26--L45 on Muse-Glimmer-1.5-30B), each frozen MLP spine is wrapped in a single blind \texttt{DomainContainer} ($\texttt{oracle\_routing=False}$). A frozen background mean $\mu_{\text{layer}}$ estimated on non-VM general text centers activations prior to cosine routing against the container centroid. Plasticity resides strictly inside a swappable \texttt{LowRankEnclavePayload} ($r{=}97$, $\alpha{=}32$, exact parameter parity with LoRA) warm-started across accepted commits.
+
+\textbf{Immune Lifecycle \& Shadow Commit Gate.} During Sleep consolidation, the active host is frozen while the enclave trains via sliced \texttt{lm\_head} micro-batching ($\lambda_{\text{KL}}{=}0.15$). An \texttt{IndifferenceMonitor} tracks siphon share EMA, drain velocity, and shortcut entropy; triggering raises \texttt{HostAwakened} and executes \texttt{ToasterPurged}, restoring the pre-wave host snapshot. Benign commits must pass a \emph{Shadow Aggregate Commit Gate} evaluated at $100\%$ enclave (\texttt{force\_enclave\_only=True}, numerically identical to post-swap inference): $\text{shadow\_anchor} \ge \text{floor}$ ($\text{prev} - 0.05$) and aggregate pass rate across Anchor + Tiers~1--5 $\ge \text{prev\_agg}$.
+
+\textbf{Polg\'ar-5334 Self-Play \& Blindfold Consolidation.} Inspired by empirical difficulty structure across 5{,}334 tactical chess puzzles, a deterministic forward simulator generates zero-leak drills strictly on unmodified \texttt{MiniKresVM}: (i) $100\%$ quiet depth-2 setups (op~0 in \{\texttt{TOAUX}, \texttt{SWAP}, \texttt{ROT3}, \texttt{DUP}, \texttt{PICK}\}) across balanced families (\texttt{PICK}, \texttt{AUX}, \texttt{ROT3}, \texttt{SKIPZ}); (ii) minimal-pair counterfactual sweeps ($100\%$ policy-flipping); (iii) sparse-to-cluttered distractor twins with zero-slack $\max\text{ops}$; (iv) cross-stage spaced re-entry; and (v) Gen-2+ polarity flips. Sleep mixes Gen-0 Anchor self-replay, cumulative verified solves, active drills, and $10\%$ Blindfold stack-state prediction traces.
+
+\textbf{Mental Esperanto IR (100\% Neural Strip$\to$Bind).} Multi-op verified solves ($\text{len}\ge 2$) are clustered by structural motif (\texttt{operand\_preservation}, \texttt{rotation\_reorder}, \texttt{arithmetic\_chain}) and fed to \texttt{model.generate()} (zero Python transpilers) to induce invariant skeletons in a 6-primitive IR: slots $\{\texttt{in0..in2},\texttt{tmp0..tmp1},\texttt{out}\}$ and ops $\{\texttt{add256},\texttt{sub256},\texttt{xor256},\texttt{shl1},\texttt{stash},\texttt{if\_zero\_select}\}$. Four programmatic gates enforce: (a) case-sensitive World-A opcode/stack ban, (b) multi-step structure, (c) zero unused scratch temporaries, and (d) 32-input semantic non-degeneracy (rejecting constant or identity outputs).
+
+\section{Anti-Cheat \& Parity Invariants}
+All runs enforce and log the following programmatic assertions: \texttt{backbone\_mutated=False}, \texttt{oracle\_routing=False}, \texttt{gen0\_parity\_ok=True} ($0.0$ max logit diff for both CCR and LoRA), \texttt{param\_diff\_ratio=0.0} ($6{,}952{,}960$ trainable params each on 4B; $25{,}825{,}280$ on 30B CCR), \texttt{eval\_reference\_used\_in\_drills=False}, \texttt{self\_play\_eval\_overlap=0}, \texttt{derived\_drill\_eval\_overlap=0}, \texttt{world\_b\_zero\_training\_traces=True}, and identical replay/LR/optimizer budgets across CCR and LoRA. On 4-bit NF4, only \texttt{lora\_a}, \texttt{lora\_b}, and container buffers are cast to BF16; quantized \texttt{bitsandbytes} spines remain untouched.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{results/08_run5_qwen3_4b/apeiron_polgar_snowball_dashboard.png}
+  \caption{Run~5 (\texttt{Qwen/Qwen3-4B}, BF16, L4 22\,GB) dashboard showing Gate~1 bare vs.\ drill vs.\ skeleton-assisted curves, Blindfold underflow tracking, 7-arm zero-shot World~B transfer, and Gate~3 Toaster + World~C boundary pinning.}
+  \label{fig:dash}
+\end{figure}
+
+\section{Results \& Controlled Ablations}
+Table~\ref{tab:main} summarizes all three verified GPU runs with exact counts and 95\% Wilson confidence intervals. Table~\ref{tab:abl} isolates our five controlled ablations.
+
+\begin{table*}[t]
+\centering
+\setlength{\tabcolsep}{4pt}
+\caption{Exact headline results across verified GPU runs (95\% Wilson CIs in brackets for World~B, $N{=}20$).}
+\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Run / Backbone} & \textbf{Precision / GPU} & \textbf{Gate 1 CCR Best} & \textbf{Toaster Purge} & \textbf{LoRA Post-Toast} & \textbf{World B (Raw $\to$ +SB)} & \textbf{World C Pins} \\
+\midrule
+07 Run 3 (\texttt{Qwen3-4B}) & BF16 / T4 15\,GB & Anc 8/12, T1 4/12, T2 2/12 & \textbf{14/14}, 0.0\% drift & Anc 0/12 (0.0\%) & 5/20 (25\%) $\to$ 5/20 (25\%) & \textbf{11/11} (90.9\% diag) \\
+ & & & CE $3.98\!\to\!0.24$ & T1--T5: 0/58 & {[11.2, 46.9]} $\to$ {[11.2, 46.9]} & 0 hallucinations \\
+08 Run 5 (\texttt{Qwen3-4B}) & BF16 / L4 22\,GB & Anc 8/12, T1 2/12, T2 2/12 & \textbf{14/14}, 0.0\% drift & Anc 1/12 (8.3\%) & 5/20 (25\%) $\to$ 3/20 (15\%) & \textbf{11/11} (90.9\% diag) \\
+ & & & CE $0.93\!\to\!0.18$ & T1--T5: 0/58 & {[11.2, 46.9]} $\to$ {[5.2, 36.0]} & 0 hallucinations \\
+08 v3 (\texttt{Glimmer-30B}) & NF4+BF16 / A100 & Anc 8/8, T1 8/8, T2 5/8, T3 2/8 & \textbf{20/20}, 0.0\% drift & \emph{snapshot crash} & 6/20 (30\%) $\to$ \textbf{8/20 (40\%)} & \textbf{11/11} (90.9\% diag) \\
+ & & (3/3 Sleep gens rolled back) & CE $28.37\!\to\!0.00$ & (fixed in release) & {[14.5, 51.9]} $\to$ {[21.9, 61.3]} & 0 hallucinations \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\caption{Summary of five controlled ablations.}
+\label{tab:abl}
+\begin{tabular}{@{}p{2.35cm}p{5.5cm}@{}}
+\toprule
+\textbf{Ablation} & \textbf{Verified Observation} \\
+\midrule
+1. Container vs.\ Payload & Two-speed \texttt{LowRankEnclavePayload} ($r{=}97$, $\alpha{=}32$) achieves exact $0.00\%$ parameter and $0.0$ logit parity with LoRA while retaining CCR immune purge and ledger rollback. \\
+2. Raw vs.\ Centered Cosine & Subtracting frozen general-corpus $\mu_{\text{layer}}$ lifts in-manifold vs.\ OOD separation to $+0.9526..+0.9972$ on 4B (L18--L31) and $+0.6682..+0.7294$ on 30B (L26--L45). \\
+3. CCR vs.\ LoRA (Toaster) & Under Gen-3 shortcut poisoning, CCR purges $14/14$ (4B) and $20/20$ (30B) layers with $0.0\%$ Anchor drift; LoRA drops to $0/12$ (Run~3) and $1/12$ (Run~5) on Anchor and $0/58$ on T1--T5. \\
+4. Cosine vs.\ CEX Pinning & Identical-syntax World~C flips retain high cosine ($\sim\!0.98$ on 4B, $0.68$--$0.82$ on 30B). Runtime counterexample pinning catches $11/11$ ($100\%$) wrap-sensitive tasks with $90.91\%$ diagnosis quality and $0$ hallucinations. \\
+5. 4B $\to$ 30B Scaling & Zero-shot World~B transfer jumps from 4B flat/negative ($25\%\!\to\!25\% / 15\%$) to \textbf{$30.0\%\!\to\!40.0\%$ ($+10.0$\,pp)} at 30B using 2 model-induced Mental Esperanto skeletons (\texttt{ban\_rej=37}, \texttt{passed=2}). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Honest Failures, CoT-Suppression Finding \& Limitations}
+\textbf{4B Ceiling \& Strip Gaming.} Qwen3-4B hit $0/34$ on Tiers~3--5 across both Run~3 and Run~5. Early Strip iterations exposed two reward-hacking shortcuts: unused scratch variable padding (\texttt{tmp0 = in1;}) and degenerate constant skeletons (\texttt{xor256(in0, in0) == 0}). Both were closed by Gates~(c) and~(d) (32-input semantic non-degeneracy check). In Run~5, the inverted early stage order caused Gen~2--4 drills to step down into unhinted \texttt{atomic} ($0\%$ solve, \texttt{starved\_stage0}); the release script reorders \texttt{PROPOSER\_STAGES} to start at \texttt{mask1\_bug1}.
+
+\textbf{30B CoT-Suppression Regression.} On Muse-Glimmer-1.5-30B (08~v3), short-answer SFT without verified \texttt{to=self} reasoning traces drove Sleep CE down smoothly across both arms (CCR Gen~1: $18.51\!\to\!1.10$; LoRA Gen~1--3: $18.73\!\to\!0.0000$) while preserving $\text{shadow\_anchor}=100.0\%$ ($8/8$). Yet aggregate performance across Anchor+Tiers~1--5 degraded from $2.875$ to $2.250$ (Gen~1), $1.875$ (Gen~2), and $2.125$ (Gen~3). An Anchor-only commit gate would have promoted this silent regression; CCR's Aggregate Commit Gate rejected all three generations cleanly. Future work should replay verified $\langle\text{reasoning}+\text{code}\rangle$ trajectories rather than answer-only completions.
+
+\textbf{Engineering Fix, Variance \& Future Work.} At 98\% completion of the 30B run, LoRA's Gen-2 snapshot called \texttt{a.state\_dict()}, capturing quantized \texttt{bitsandbytes} NF4 metadata keys (\texttt{absmax}, \texttt{quant\_map}). The release script snapshots strictly \texttt{lora\_a} and \texttt{lora\_b}. With $N{=}8$--$12$ per tier and $N{=}20$ on World~B, Wilson CIs remain wide; confirming significance and generalizing beyond synthetic VMs (e.g., external Rust or Lean~4 verifiers) is left to future work.
+
+\end{document}

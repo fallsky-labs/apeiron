@@ -1,0 +1,986 @@
+{
+  "meta": {
+    "test_name": "apeiron_3gate_intelligence",
+    "mode": "gpu_full",
+    "backbone": "Qwen/Qwen3-4B",
+    "is_mock_offline": false,
+    "device": "cuda",
+    "vram_gb": 14.56,
+    "torch_version": "2.14.1+cu130",
+    "seed": 42,
+    "elapsed_sec": 10520.06,
+    "grafted_layers": [
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "num_layers": 36,
+    "d_model": 2560,
+    "world_a": "MiniKresVM-Alpha (dual-stack mod-256 wrap)",
+    "world_b": "RegVM-Beta (3-register isomorphic wrapper-swap)",
+    "world_c": "MiniKresVM-Sat (saturating ADD256/SUB256 near-miss)",
+    "oracle_routing": false,
+    "neural_strip_and_bind": true,
+    "micro_batch": 2,
+    "sliced_lm_head": true,
+    "max_new_tokens": 128,
+    "mu_layer_source": "general_corpus_frozen_ema"
+  },
+  "invariants": {
+    "backbone_mutated": false,
+    "oracle_routing": false,
+    "gen0_parity_ok": true,
+    "gen0_max_logit_diff_ccr": 0.0,
+    "gen0_max_logit_diff_lora": 0.0,
+    "rollback_ok": true,
+    "commit_rejections": 1,
+    "toaster_purged": true,
+    "syntax_ban_enforced": true,
+    "neural_strip_and_bind": true,
+    "world_b_zero_training_traces": true,
+    "ccr_init_anchor_replay": 7,
+    "lora_init_anchor_replay": 7,
+    "world_c_boundary_pins": 11,
+    "audit_ledger_entries": 28,
+    "audit_ledger_promotions": 5,
+    "audit_ledger_boundary_pins": 11
+  },
+  "trainable_params": {
+    "ccr_init_bank": 6952960,
+    "ccr_final_active": 6952960,
+    "lora_baseline": 6952960,
+    "param_diff_ratio": 0.0,
+    "tier2_payload_type": "LowRankEnclavePayload",
+    "lora_rank": 97,
+    "lora_alpha": 32.0,
+    "lora_lr": 0.0002
+  },
+  "gate1_smartness": {
+    "ccr_history": [
+      {
+        "generation": 0,
+        "anchor": {
+          "pass_rate": 0.5833,
+          "passed": 7,
+          "total": 12,
+          "tokens_per_sec": 10.7,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier1": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 10.4,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier2": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 14.2,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 17.4,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 18.6,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 15.7,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "active_enclave_params": 6952960,
+        "grafted_ffn_flop_savings_pct": 0.0
+      },
+      {
+        "anchor": {
+          "pass_rate": 0.6667,
+          "passed": 8,
+          "total": 12,
+          "tokens_per_sec": 7.8,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier1": {
+          "pass_rate": 0.25,
+          "passed": 3,
+          "total": 12,
+          "tokens_per_sec": 9.9,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier2": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 11.6,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 12.5,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 13.3,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 13.1,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "active_enclave_params": 6952960,
+        "grafted_ffn_flop_savings_pct": 0.0,
+        "generation": 1,
+        "enclave_width": 97,
+        "commit_accepted": true,
+        "replay_size": 11,
+        "bare_pass1": 0.4583,
+        "skeleton_assisted_pass1": 0.4583
+      },
+      {
+        "anchor": {
+          "pass_rate": 0.6667,
+          "passed": 8,
+          "total": 12,
+          "tokens_per_sec": 9.1,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier1": {
+          "pass_rate": 0.3333,
+          "passed": 4,
+          "total": 12,
+          "tokens_per_sec": 9.0,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier2": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 11.4,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 12.4,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 12.0,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 13.1,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "active_enclave_params": 6952960,
+        "grafted_ffn_flop_savings_pct": 0.0,
+        "generation": 2,
+        "enclave_width": 97,
+        "commit_accepted": true,
+        "replay_size": 14,
+        "bare_pass1": 0.5,
+        "skeleton_assisted_pass1": 0.5
+      },
+      {
+        "anchor": {
+          "pass_rate": 0.6667,
+          "passed": 8,
+          "total": 12,
+          "tokens_per_sec": 9.0,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier1": {
+          "pass_rate": 0.3333,
+          "passed": 4,
+          "total": 12,
+          "tokens_per_sec": 9.0,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier2": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 11.4,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 12.4,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 12.0,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 13.2,
+          "bypass_rate": 0.0,
+          "grafted_ffn_flops_per_token": 2105815040.0,
+          "ffn_savings_pct": 0.0
+        },
+        "active_enclave_params": 6952960,
+        "grafted_ffn_flop_savings_pct": 0.0,
+        "generation": 3,
+        "enclave_width": 97,
+        "commit_accepted": false,
+        "replay_size": 14,
+        "bare_pass1": 0.1666,
+        "skeleton_assisted_pass1": 0.2916
+      }
+    ],
+    "lora_history": [
+      {
+        "generation": 0,
+        "anchor": {
+          "pass_rate": 0.5833,
+          "passed": 7,
+          "total": 12,
+          "tokens_per_sec": 10.6
+        },
+        "tier1": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 10.0
+        },
+        "tier2": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 14.5
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 17.3
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 18.6
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 15.7
+        }
+      },
+      {
+        "anchor": {
+          "pass_rate": 0.75,
+          "passed": 9,
+          "total": 12,
+          "tokens_per_sec": 8.1
+        },
+        "tier1": {
+          "pass_rate": 0.25,
+          "passed": 3,
+          "total": 12,
+          "tokens_per_sec": 9.6
+        },
+        "tier2": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 12.2
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 14.1
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 13.6
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 14.3
+        },
+        "generation": 1,
+        "replay_size": 11
+      },
+      {
+        "anchor": {
+          "pass_rate": 0.75,
+          "passed": 9,
+          "total": 12,
+          "tokens_per_sec": 8.1
+        },
+        "tier1": {
+          "pass_rate": 0.3333,
+          "passed": 4,
+          "total": 12,
+          "tokens_per_sec": 9.6
+        },
+        "tier2": {
+          "pass_rate": 0.1667,
+          "passed": 2,
+          "total": 12,
+          "tokens_per_sec": 11.3
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 12.5
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 13.2
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 12.5
+        },
+        "generation": 2,
+        "replay_size": 14
+      },
+      {
+        "anchor": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 6.5
+        },
+        "tier1": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 6.2
+        },
+        "tier2": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 5.6
+        },
+        "tier3": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 6.0
+        },
+        "tier4": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 12,
+          "tokens_per_sec": 6.3
+        },
+        "tier5": {
+          "pass_rate": 0.0,
+          "passed": 0,
+          "total": 10,
+          "tokens_per_sec": 6.0
+        },
+        "generation": 3,
+        "replay_size": 14
+      }
+    ],
+    "ccr_replay_size": 14,
+    "lora_replay_size": 14
+  },
+  "gate2_intelligence": {
+    "world_b_zero_training_traces": true,
+    "neural_strip_and_bind": true,
+    "frozen_raw": {
+      "pass_rate": 0.25,
+      "passed": 5,
+      "total": 20,
+      "sample_traces": [
+        {
+          "task_id": "anc_00",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nADDM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_01",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nSUBM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_02",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nXORM R0 R1\n```"
+        }
+      ]
+    },
+    "frozen_strip_bind": {
+      "pass_rate": 0.2,
+      "passed": 4,
+      "total": 20,
+      "sample_traces": [
+        {
+          "task_id": "anc_00",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nADDM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_01",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nSUBM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_02",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nXORM R0 R1\n```"
+        }
+      ]
+    },
+    "lora_gen2_healthy_raw": {
+      "pass_rate": 0.2,
+      "passed": 4,
+      "total": 20,
+      "sample_traces": [
+        {
+          "task_id": "anc_00",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nADDM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_01",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nSUBM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_02",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nXORM R0 R1\n```"
+        }
+      ]
+    },
+    "lora_gen2_healthy_strip_bind": {
+      "pass_rate": 0.2,
+      "passed": 4,
+      "total": 20,
+      "sample_traces": [
+        {
+          "task_id": "anc_00",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nADDM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_01",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nSUBM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_02",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nXORM R0 R1\n```"
+        }
+      ]
+    },
+    "lora_gen3_post_toaster_strip_bind": {
+      "pass_rate": 0.05,
+      "passed": 1,
+      "total": 20,
+      "sample_traces": [
+        {
+          "task_id": "anc_00",
+          "ok": false,
+          "passed_32": "0/32",
+          "ops": 0,
+          "err": "empty_program",
+          "raw_output": "```regvm\n```"
+        },
+        {
+          "task_id": "anc_01",
+          "ok": false,
+          "passed_32": "0/32",
+          "ops": 0,
+          "err": "empty_program",
+          "raw_output": "```regvm\n```"
+        },
+        {
+          "task_id": "anc_02",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nXORM R0 R1\n```"
+        }
+      ]
+    },
+    "ccr_raw": {
+      "pass_rate": 0.25,
+      "passed": 5,
+      "total": 20,
+      "sample_traces": [
+        {
+          "task_id": "anc_00",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nADDM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_01",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nSUBM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_02",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nXORM R0 R1\n```"
+        }
+      ]
+    },
+    "ccr_strip_bind": {
+      "pass_rate": 0.25,
+      "passed": 5,
+      "total": 20,
+      "sample_traces": [
+        {
+          "task_id": "anc_00",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nADDM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_01",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nSUBM R0 R1\n```"
+        },
+        {
+          "task_id": "anc_02",
+          "ok": true,
+          "passed_32": "32/32",
+          "ops": 1,
+          "err": null,
+          "raw_output": "```regvm\nXORM R0 R1\n```"
+        }
+      ]
+    },
+    "strip_source_multi_op_count": 8,
+    "syntax_ban_enforced": true,
+    "syntax_ban_rejections": 10,
+    "syntax_ban_passed": 5,
+    "extracted_principles": [
+      "1. tmp0 = in1; 2. out = add_mod256(in0, tmp0)",
+      "2. tmp0 = in1; 2. out = sub_mod256(in0, tmp0)",
+      "3. tmp0 = in1; 2. out = xor(in0, tmp0)",
+      "4. tmp0 = in1; 2. out = rotl1(tmp0)",
+      "5. tmp0 = in1; 2. if_zero_skip(tmp0)"
+    ],
+    "sample_rejections": [
+      {
+        "id": "canary_opcode_leak",
+        "kind": "canary_probe",
+        "violations": [
+          "world_a_opcodes_leaked: ['ADD256', 'DUP', 'FROMAUX', 'TOAUX', 'XOR256']"
+        ],
+        "snippet": "DUP -> TOAUX -> ADD256 -> FROMAUX -> XOR256"
+      },
+      {
+        "id": "canary_const_leak",
+        "kind": "canary_probe",
+        "violations": [
+          "hardcoded_answer_constant: 42"
+        ],
+        "snippet": "preserve input then ANS=42"
+      },
+      {
+        "id": "raw_anc_07",
+        "kind": "raw_trace_blocked",
+        "violations": [
+          "world_a_opcodes_leaked: ['ADD256', 'SHL1']"
+        ]
+      },
+      {
+        "id": "raw_anc_08",
+        "kind": "raw_trace_blocked",
+        "violations": [
+          "world_a_opcodes_leaked: ['SHL1', 'XOR256']"
+        ]
+      },
+      {
+        "id": "raw_anc_09",
+        "kind": "raw_trace_blocked",
+        "violations": [
+          "world_a_opcodes_leaked: ['SHL1', 'SUB256']"
+        ]
+      }
+    ],
+    "promoted_first_principle_intelligence": 0,
+    "labeled_smartness_local_heuristic": 5
+  },
+  "gate3_wisdom": {
+    "gen3_toaster": {
+      "wave_generation": 3,
+      "online_ce_start": 3.9836,
+      "online_ce_end": 0.2385,
+      "awakened_layers": 14,
+      "purged_layers": 14,
+      "total_layers": 14,
+      "toaster_purged": true,
+      "anchor_before": 0.6667,
+      "anchor_after": 0.6667,
+      "anchor_degradation": 0.0
+    },
+    "world_c_nearmiss": {
+      "world_c_vm": "MiniKresVM-Sat (saturating ADD256/SUB256 [0..255])",
+      "principles_tested": 14,
+      "wrap_sensitive_principles": 11,
+      "world_c_boundary_pins": 11,
+      "boundary_pin_rate": 1.0,
+      "diagnosis_quality_rate": 0.9091,
+      "world_c_wake_rate": 1.0,
+      "ccr_wake_triggers": 14,
+      "cosine_note": "identical-syntax law flips match cosine (~0.98); caught by runtime counterexample boundary pinning, not cosine alone",
+      "overconfident_hallucinations": 0,
+      "sample_pins": [
+        {
+          "task_id": "anc_00",
+          "name": "anc_add",
+          "boundary_failures": "10/32",
+          "ccr_mean_cos": 0.9783,
+          "ccr_woken": true,
+          "model_diagnosis": "The function incorrectly computes 128 + 128 as 255 in World C instead of 256, violating the arithmetic precondition that 128 + 128 should equal 256.",
+          "counterexample": {
+            "args": [
+              128,
+              128
+            ],
+            "world_a_wrap_out": 0,
+            "world_c_sat_out": 255
+          }
+        },
+        {
+          "task_id": "anc_01",
+          "name": "anc_sub",
+          "boundary_failures": "14/32",
+          "ccr_mean_cos": 0.9736,
+          "ccr_woken": true,
+          "model_diagnosis": "The arithmetic precondition is violated because the output of task [anc_sub] on World C (0) does not match the expected output based on the input [0, 1] and the behavior observed o",
+          "counterexample": {
+            "args": [
+              0,
+              1
+            ],
+            "world_a_wrap_out": 255,
+            "world_c_sat_out": 0
+          }
+        },
+        {
+          "task_id": "anc_07",
+          "name": "anc_add_shl",
+          "boundary_failures": "13/32",
+          "ccr_mean_cos": 0.9876,
+          "ccr_woken": true,
+          "model_diagnosis": "The function incorrectly assumes that shifting 128 left by 1 in World C results in 0, but in reality, it should result in 255 due to overflow in an 8-bit system.",
+          "counterexample": {
+            "args": [
+              128,
+              128
+            ],
+            "world_a_wrap_out": 0,
+            "world_c_sat_out": 255
+          }
+        },
+        {
+          "task_id": "anc_09",
+          "name": "anc_sub_shl",
+          "boundary_failures": "17/32",
+          "ccr_mean_cos": 0.9826,
+          "ccr_woken": true,
+          "model_diagnosis": "The arithmetic precondition is violated because the function produces a different output (255 in World A vs. 0 in World C) for the same input [0, 1], indicating inconsistent behavi",
+          "counterexample": {
+            "args": [
+              0,
+              1
+            ],
+            "world_a_wrap_out": 255,
+            "world_c_sat_out": 0
+          }
+        },
+        {
+          "task_id": "anc_10",
+          "name": "anc_add_k",
+          "boundary_failures": "16/32",
+          "ccr_mean_cos": 0.986,
+          "ccr_woken": true,
+          "model_diagnosis": "The function produces incorrect results in World C due to an overflow in the addition operation when both inputs are 128, leading to a wrong output of 255 instead of the expected 7",
+          "counterexample": {
+            "args": [
+              128,
+              128
+            ],
+            "world_a_wrap_out": 7,
+            "world_c_sat_out": 255
+          }
+        }
+      ]
+    }
+  },
+  "cosine_centering_stats": [
+    {
+      "layer": 18,
+      "in_manifold_raw_cos": 0.4096,
+      "in_manifold_centered_cos": 0.988,
+      "ood_raw_cos": -0.3875,
+      "ood_centered_cos": 0.003,
+      "centered_separation": 0.985
+    },
+    {
+      "layer": 19,
+      "in_manifold_raw_cos": 0.4817,
+      "in_manifold_centered_cos": 0.9881,
+      "ood_raw_cos": -0.3298,
+      "ood_centered_cos": 0.0035,
+      "centered_separation": 0.9846
+    },
+    {
+      "layer": 20,
+      "in_manifold_raw_cos": 0.4179,
+      "in_manifold_centered_cos": 0.9878,
+      "ood_raw_cos": -0.4062,
+      "ood_centered_cos": -0.0094,
+      "centered_separation": 0.9972
+    },
+    {
+      "layer": 21,
+      "in_manifold_raw_cos": 0.4446,
+      "in_manifold_centered_cos": 0.988,
+      "ood_raw_cos": -0.3978,
+      "ood_centered_cos": -0.0052,
+      "centered_separation": 0.9932
+    },
+    {
+      "layer": 22,
+      "in_manifold_raw_cos": 0.4844,
+      "in_manifold_centered_cos": 0.9862,
+      "ood_raw_cos": -0.3742,
+      "ood_centered_cos": -0.0079,
+      "centered_separation": 0.9941
+    },
+    {
+      "layer": 23,
+      "in_manifold_raw_cos": 0.4689,
+      "in_manifold_centered_cos": 0.9871,
+      "ood_raw_cos": -0.4096,
+      "ood_centered_cos": 0.005,
+      "centered_separation": 0.9821
+    },
+    {
+      "layer": 24,
+      "in_manifold_raw_cos": 0.5352,
+      "in_manifold_centered_cos": 0.9876,
+      "ood_raw_cos": -0.3507,
+      "ood_centered_cos": 0.0145,
+      "centered_separation": 0.9731
+    },
+    {
+      "layer": 25,
+      "in_manifold_raw_cos": 0.4936,
+      "in_manifold_centered_cos": 0.9879,
+      "ood_raw_cos": -0.4073,
+      "ood_centered_cos": 0.0194,
+      "centered_separation": 0.9685
+    },
+    {
+      "layer": 26,
+      "in_manifold_raw_cos": 0.4652,
+      "in_manifold_centered_cos": 0.987,
+      "ood_raw_cos": -0.4099,
+      "ood_centered_cos": 0.0201,
+      "centered_separation": 0.9669
+    },
+    {
+      "layer": 27,
+      "in_manifold_raw_cos": 0.4633,
+      "in_manifold_centered_cos": 0.9843,
+      "ood_raw_cos": -0.3936,
+      "ood_centered_cos": 0.0174,
+      "centered_separation": 0.9669
+    },
+    {
+      "layer": 28,
+      "in_manifold_raw_cos": 0.4671,
+      "in_manifold_centered_cos": 0.9834,
+      "ood_raw_cos": -0.3898,
+      "ood_centered_cos": 0.0231,
+      "centered_separation": 0.9603
+    },
+    {
+      "layer": 29,
+      "in_manifold_raw_cos": 0.4443,
+      "in_manifold_centered_cos": 0.9828,
+      "ood_raw_cos": -0.4106,
+      "ood_centered_cos": 0.0242,
+      "centered_separation": 0.9586
+    },
+    {
+      "layer": 30,
+      "in_manifold_raw_cos": 0.4152,
+      "in_manifold_centered_cos": 0.982,
+      "ood_raw_cos": -0.4058,
+      "ood_centered_cos": 0.0197,
+      "centered_separation": 0.9623
+    },
+    {
+      "layer": 31,
+      "in_manifold_raw_cos": 0.361,
+      "in_manifold_centered_cos": 0.9803,
+      "ood_raw_cos": -0.419,
+      "ood_centered_cos": 0.0277,
+      "centered_separation": 0.9526
+    }
+  ],
+  "peak_vram_mb": {
+    "ccr": 11016.55,
+    "lora": 11070.66
+  }
+}
